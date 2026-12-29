@@ -7,15 +7,15 @@ import { paymentMethodLabel, refundProviderLabel } from "@/lib/orders/labels";
 const PAID = ["paid", "partially_refunded", "refunded", "cod_collected"];
 
 export const REPORTS = {
-  daily: { label: "Sales by day", hint: "Paid orders, revenue and refunds for each day", group: "Sales" },
-  products: { label: "Sales by product", hint: "Units, revenue and profit for every pack sold", group: "Sales" },
+  daily: { label: "Sales by day", hint: "Orders, sales and refunds for each day", group: "Sales" },
+  products: { label: "Sales by product", hint: "Units, sales and profit for every pack sold", group: "Sales" },
   categories: { label: "Sales by category", hint: "Which shelves earn the most", group: "Sales" },
   payment: { label: "Sales by payment method", hint: "Cash on delivery against online payments", group: "Sales" },
   discounts: { label: "Discounts used", hint: "What each offer cost and brought in", group: "Sales" },
   state: { label: "Sales by state", hint: "Where orders are delivered", group: "Customers" },
   city: { label: "Sales by city", hint: "Your strongest towns", group: "Customers" },
   customers: { label: "New and returning customers", hint: "First orders against repeat orders", group: "Customers" },
-  tax: { label: "GST on orders", hint: "Taxable value, CGST, SGST and IGST for your accountant", group: "Finance" },
+  tax: { label: "GST on paid orders", hint: "Taxable value, CGST, SGST and IGST for your accountant", group: "Finance" },
   refunds: { label: "Refunds", hint: "Every refund with its reason", group: "Finance" },
   inventory: { label: "Stock on hand", hint: "Every pack with its count and value", group: "Stock" },
 } as const;
@@ -32,7 +32,7 @@ export async function loadReport(db: Db, type: ReportType, range: DateRange): Pr
     case "daily": {
       const { data } = await db.rpc("report_daily_sales", args);
       return {
-        headers: ["Day", "Paid orders", "Revenue", "Refunds", "Net"],
+        headers: ["Day", "Orders", "Sales", "Refunds", "Sales after refunds"],
         rows: (data ?? []).map((d) => [d.day, Number(d.orders), Number(d.revenue_paise), Number(d.refunds_paise), Number(d.revenue_paise) - Number(d.refunds_paise)]),
         money: [2, 3, 4],
       };
@@ -40,14 +40,14 @@ export async function loadReport(db: Db, type: ReportType, range: DateRange): Pr
     case "products": {
       const { data } = await db.rpc("report_product_sales", args);
       return {
-        headers: ["Product", "Pack", "SKU", "Units sold", "Returned", "Revenue", "Profit"],
+        headers: ["Product", "Pack", "SKU", "Units sold", "Returned", "Sales", "Profit"],
         rows: (data ?? []).map((d) => [d.title, d.variant_title, d.sku, Number(d.units), Number(d.returned), Number(d.revenue_paise), d.profit_paise === null ? null : Number(d.profit_paise)]),
         money: [5, 6],
       };
     }
     case "categories": {
       const { data } = await db.rpc("report_category_sales", args);
-      return { headers: ["Category", "Units sold", "Revenue"], rows: (data ?? []).map((d) => [d.label, Number(d.units), Number(d.revenue_paise)]), money: [2] };
+      return { headers: ["Category", "Units sold", "Sales"], rows: (data ?? []).map((d) => [d.label, Number(d.units), Number(d.revenue_paise)]), money: [2] };
     }
     case "payment":
     case "state":
@@ -56,7 +56,7 @@ export async function loadReport(db: Db, type: ReportType, range: DateRange): Pr
       const list = data ?? [];
       const total = list.reduce((sum, d) => sum + Number(d.revenue_paise), 0) || 1;
       return {
-        headers: [type === "payment" ? "Payment method" : type === "state" ? "State" : "City", "Paid orders", "Customers", "Revenue", "Refunded", "Share of revenue"],
+        headers: [type === "payment" ? "Payment method" : type === "state" ? "State" : "City", "Orders", "Customers", "Sales", "Refunded", "Share of sales"],
         rows: list.map((d) => [
           type === "payment" ? paymentMethodLabel(d.label) : d.label,
           Number(d.orders),
@@ -71,15 +71,15 @@ export async function loadReport(db: Db, type: ReportType, range: DateRange): Pr
     case "customers": {
       const { data } = await db.rpc("report_customer_mix", args);
       return {
-        headers: ["Customers", "Paid orders", "People", "Revenue"],
-        rows: (data ?? []).map((d) => [d.kind === "New" ? "New (first paid order)" : "Returning (ordered before)", Number(d.orders), Number(d.customers), Number(d.revenue_paise)]),
+        headers: ["Customers", "Orders", "People", "Sales"],
+        rows: (data ?? []).map((d) => [d.kind === "New" ? "New (first order)" : "Returning (ordered before)", Number(d.orders), Number(d.customers), Number(d.revenue_paise)]),
         money: [3],
       };
     }
     case "discounts": {
       const { data } = await db.rpc("report_discount_usage", args);
       return {
-        headers: ["Offer", "Code", "Paid orders", "Discount given", "Order revenue"],
+        headers: ["Offer", "Code", "Orders", "Discount given", "Sales with it"],
         rows: (data ?? []).map((d) => [d.title, d.code || "Automatic", Number(d.uses), Number(d.discount_paise), Number(d.revenue_paise)]),
         money: [3, 4],
       };

@@ -13,7 +13,12 @@ export function useToast(): Show {
   return useContext(ToastContext);
 }
 
-export function ToastProvider({ children }: { children: ReactNode }) {
+const LOOKS = {
+  shop: { box: "box shadow-pop", plain: "bg-ink text-on-ink", bad: "bg-danger text-white", place: "bottom-20 lg:bottom-6" },
+  admin: { box: "rounded-xl shadow-ad-pop", plain: "bg-ad-bar text-white", bad: "bg-ad-danger text-white", place: "bottom-6" },
+} as const;
+
+export function ToastProvider({ children, look = "shop" }: { children: ReactNode; look?: keyof typeof LOOKS }) {
   const [toast, setToast] = useState<Toast | null>(null);
   const layer = useRef<HTMLDivElement>(null);
   const count = useRef(0);
@@ -40,10 +45,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         popover="manual"
         role="status"
         aria-live="polite"
-        className="fixed inset-auto bottom-20 left-1/2 m-0 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 bg-transparent p-0 lg:bottom-6"
+        className={`fixed inset-auto left-1/2 m-0 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 bg-transparent p-0 ${LOOKS[look].place}`}
       >
         {toast ? (
-          <div key={toast.id} className={`box flex animate-rise items-center gap-4 py-2 pl-4 pr-2 shadow-pop ${toast.tone === "bad" ? "bg-danger text-white" : "bg-ink text-on-ink"}`}>
+          <div key={toast.id} className={`flex animate-rise items-center gap-4 py-2 pl-4 pr-2 ${LOOKS[look].box} ${toast.tone === "bad" ? LOOKS[look].bad : LOOKS[look].plain}`}>
             <span className="py-1.5 font-medium">{toast.text}</span>
             {toast.action ? (
               <button

@@ -545,6 +545,7 @@ export type Database = {
       "report_customer_mix": { Args: { "p_from": string,"p_to": string }; Returns: { "customers": number,"kind": string,"orders": number,"revenue_paise": number }[] },
       "report_daily_sales": { Args: { "p_from": string,"p_to": string }; Returns: { "day": string,"orders": number,"refunds_paise": number,"revenue_paise": number }[] },
       "report_discount_usage": { Args: { "p_from": string,"p_to": string }; Returns: { "code": string,"discount_paise": number,"id": string,"revenue_paise": number,"title": string,"uses": number }[] },
+      "report_hours": { Args: { "p_day": string }; Returns: { "hour": number,"orders": number,"ordered": number,"refunds_paise": number,"revenue_paise": number,"sessions": number }[] },
       "report_live": { Args: Record<PropertyKey, never>; Returns: Json },
       "report_product_sales": { Args: { "p_from": string,"p_to": string }; Returns: { "product_id": string,"profit_paise": number | null,"returned": number,"revenue_paise": number,"sku": string,"title": string,"units": number,"variant_title": string }[] },
       "report_stock_value": { Args: Record<PropertyKey, never>; Returns: { "cost_paise": number,"low": number,"retail_paise": number,"sold_out": number,"units": number } },

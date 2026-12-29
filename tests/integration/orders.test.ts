@@ -267,8 +267,11 @@ describe.skipIf(!url)("orders", () => {
     const range = { p_from: "2020-01-01T00:00:00Z", p_to: "2100-01-01T00:00:00Z" };
     const { data: summary, error } = await db().rpc("report_summary", range);
     expect(error).toBeNull();
-    const paid = (await rows<{ s: string }>(pool, "SELECT SUM(total_paise) AS s FROM orders WHERE paid_at IS NOT NULL AND payment_status IN ('paid','partially_refunded','refunded','cod_collected')"))[0]!;
-    expect(JSON.stringify(summary)).toContain(String(Number(paid.s)));
+    const total = async (where: string) => Number((await rows<{ s: string | null }>(pool, `SELECT SUM(total_paise) AS s FROM orders WHERE ${where}`))[0]!.s ?? 0);
+    expect(summary).toMatchObject({
+      gross_sales_paise: await total("status = 'placed'"),
+      received_paise: await total("paid_at IS NOT NULL AND payment_status IN ('paid','partially_refunded','refunded','cod_collected')"),
+    });
     for (const [name, args] of [
       ["report_daily_sales", range],
       ["report_product_sales", range],
@@ -277,6 +280,7 @@ describe.skipIf(!url)("orders", () => {
       ["report_discount_usage", range],
       ["report_stock_value", {}],
       ["report_live", {}],
+      ["report_hours", { p_day: "2026-01-15" }],
       ["report_visits", { p_from_day: "2020-01-01", p_to_day: "2100-01-01" }],
       ["catalog_signals", {}],
       ["admin_customers", { p_search: "", p_limit: 20, p_offset: 0 }],
