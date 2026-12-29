@@ -1,0 +1,117 @@
+import type { DemoCategory } from "./catalogue-types";
+
+/** The departments a new store starts with. All of it can be changed in Products → Categories. */
+export const DEMO_CATEGORIES: DemoCategory[] = [
+  {
+    slug: "fresh-produce",
+    name: "Fresh Produce",
+    tone: "leaf",
+    pattern: "rows",
+    description: "Vegetables, fruit and greens picked close to packing day. Sizes vary, because they do on the plant too.",
+    children: [
+      { slug: "vegetables", name: "Vegetables" },
+      { slug: "fruits", name: "Fruits" },
+      { slug: "greens-herbs", name: "Greens & Herbs" },
+    ],
+  },
+  {
+    slug: "rice-millets-flours",
+    name: "Rice, Millets & Flours",
+    tone: "paddy",
+    pattern: "paddy",
+    description: "Native rice, hulled millets and stone-ground flours, milled in small lots.",
+    children: [
+      { slug: "rice", name: "Rice" },
+      { slug: "millets", name: "Millets" },
+      { slug: "flours", name: "Flours" },
+    ],
+  },
+  {
+    slug: "dals-pulses",
+    name: "Dals & Pulses",
+    tone: "dal",
+    pattern: "dots",
+    description: "Unpolished dals and whole pulses. Duller to look at, better to eat.",
+  },
+  {
+    slug: "spices-masalas",
+    name: "Spices & Masalas",
+    tone: "chilli",
+    pattern: "furrow",
+    description: "Whole spices, single-origin powders and home-style blends, ground often and in small amounts.",
+    children: [
+      { slug: "ground-spices", name: "Ground Spices" },
+      { slug: "whole-spices", name: "Whole Spices" },
+      { slug: "blends", name: "Masala Blends" },
+    ],
+  },
+  {
+    slug: "oils-ghee",
+    name: "Oils & Ghee",
+    tone: "mustard",
+    pattern: "terrace",
+    description: "Slow-pressed cooking oils and curd-churned ghee. They smell of what they are made from.",
+  },
+  {
+    slug: "honey-jaggery",
+    name: "Honey & Jaggery",
+    tone: "honey",
+    pattern: "comb",
+    description: "Raw honey, cane and palm jaggery, and unrefined sugar.",
+  },
+  {
+    slug: "nuts-seeds",
+    name: "Nuts, Seeds & Dry Fruit",
+    tone: "groundnut",
+    pattern: "orchard",
+    description: "Whole nuts, raw seeds and dried fruit with nothing added.",
+  },
+  {
+    slug: "snacks-breakfast",
+    name: "Snacks & Breakfast",
+    tone: "papaya",
+    pattern: "rows",
+    description: "Oats, muesli, millet cookies and things to eat straight from the pack.",
+  },
+  {
+    slug: "tea-coffee",
+    name: "Tea, Coffee & Drinks",
+    tone: "tea",
+    pattern: "terrace",
+    description: "Loose-leaf tea, filter coffee and spoon-and-stir drinks.",
+  },
+  {
+    slug: "personal-care",
+    name: "Personal Care",
+    tone: "lotus",
+    pattern: "dots",
+    description: "Soap, hair and skin care with short ingredient lists you can read.",
+    children: [
+      { slug: "bath-body", name: "Bath & Body" },
+      { slug: "hair", name: "Hair" },
+      { slug: "skin", name: "Skin" },
+      { slug: "oral-care", name: "Oral Care" },
+    ],
+  },
+  {
+    slug: "home-care",
+    name: "Home Care",
+    tone: "indigo",
+    pattern: "furrow",
+    description: "Laundry, dishes and floors, cleaned with soapnut, lemon and neem.",
+  },
+  {
+    slug: "baby-kids",
+    name: "Baby & Kids",
+    tone: "milk",
+    pattern: "orchard",
+    description: "Simple food and gentle care for small people.",
+  },
+  {
+    slug: "garden-seeds",
+    name: "Garden & Seeds",
+    tone: "soil",
+    pattern: "rows",
+    description: "Compost, soil food and open-pollinated seeds for pots and plots.",
+  },
+];

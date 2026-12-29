@@ -1,0 +1,331 @@
+@import "tailwindcss";
+
+/*
+ * Shop colours. The first group is overwritten from Settings → Brand
+ * (src/lib/design/theme.ts), so nothing here needs editing to change the look.
+ */
+@theme {
+  --color-ink: #14241b;
+  --color-on-ink: #ffffff;
+  --color-accent: #ffc52e;
+  --color-on-accent: #14241b;
+  --color-leaf: #1f6b3a;
+  --color-on-leaf: #ffffff;
+  --radius-box: 4px;
+  --radius-control: 3px;
+  --radius-chip: 3px;
+
+  --color-body: #2c3a32;
+  --color-muted: #56635b;
+  --color-line: #dbe2dc;
+  --color-line-strong: #8b978f;
+  --color-wash: #f3f6f2;
+  --color-danger: #b3261e;
+  --color-danger-wash: #fcedeb;
+  --color-good: #1d6b3c;
+  --color-good-wash: #e5f3e9;
+  --color-warn: #7a4d00;
+  --color-warn-wash: #fff3d1;
+  --color-info: #1f4f8a;
+  --color-info-wash: #e8f0fa;
+
+  --font-sans: var(--font-anek), var(--font-anek-tamil), var(--font-anek-devanagari), system-ui, sans-serif;
+  --font-admin: var(--font-inter), var(--font-anek-tamil), var(--font-anek-devanagari), system-ui, sans-serif;
+
+  --breakpoint-xs: 26rem;
+
+  --shadow-pop: 0 1px 2px rgb(20 36 27 / 0.08), 0 12px 32px -8px rgb(20 36 27 / 0.22);
+
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-sheet-right: sheet-right 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-sheet-left: sheet-left 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-sheet-up: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-pop: pop 0.16s ease-out;
+  --animate-shimmer: shimmer 1.4s linear infinite;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+  }
+  @keyframes sheet-right {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes sheet-left {
+    from {
+      transform: translateX(-100%);
+    }
+  }
+  @keyframes sheet-up {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 200% 0;
+    }
+    to {
+      background-position: -200% 0;
+    }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 9rem;
+  }
+  body {
+    background: #fff;
+    color: var(--color-body);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.5;
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: var(--color-ink);
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  button,
+  [role="button"],
+  summary,
+  label[for],
+  select {
+    cursor: pointer;
+  }
+  :disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-info);
+    outline-offset: 2px;
+  }
+  input,
+  textarea,
+  select {
+    font-size: 1rem; /* smaller text makes phones zoom in */
+  }
+  input[type="number"] {
+    appearance: textfield;
+  }
+  input::-webkit-outer-spin-button,
+  input::-webkit-inner-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+  input[type="search"]::-webkit-search-cancel-button {
+    appearance: none;
+  }
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  dialog {
+    margin: 0;
+    max-width: none;
+    max-height: none;
+    color: inherit;
+  }
+  dialog::backdrop {
+    background: rgb(10 20 14 / 0.5);
+  }
+}
+
+/* Headings: Anek at its narrowest, heavy and tight. */
+@utility display {
+  font-stretch: 76%;
+  font-weight: 750;
+  line-height: 0.98;
+  letter-spacing: -0.012em;
+}
+@utility display-md {
+  font-stretch: 82%;
+  font-weight: 720;
+  line-height: 1.05;
+  letter-spacing: -0.008em;
+}
+@utility narrow {
+  font-stretch: 84%;
+}
+@utility wrap-site {
+  width: 100%;
+  max-width: 86rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+  @variant sm {
+    padding-inline: 1.5rem;
+  }
+  @variant xl {
+    padding-inline: 2rem;
+  }
+}
+@utility no-bar {
+  /* Hidden text for screen readers is placed absolutely: without this it would stretch the page sideways. */
+  position: relative;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+@utility box {
+  border-radius: var(--radius-box);
+}
+@utility control {
+  border-radius: var(--radius-control);
+}
+@utility chip {
+  border-radius: var(--radius-chip);
+}
+@utility tap {
+  /* A finger-sized target around a small icon. */
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+}
+@utility skeleton {
+  background: linear-gradient(90deg, #eef2ee 25%, #f8faf8 50%, #eef2ee 75%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+}
+
+/* Long text written by the owner (Markdown). */
+@utility prose-shop {
+  color: var(--color-body);
+  line-height: 1.65;
+  & > * + * {
+    margin-top: 1em;
+  }
+  & h2 {
+    font-stretch: 82%;
+    font-weight: 720;
+    font-size: 1.65em;
+    line-height: 1.1;
+    margin-top: 1.7em;
+  }
+  & h3 {
+    font-stretch: 88%;
+    font-weight: 700;
+    font-size: 1.25em;
+    line-height: 1.2;
+    margin-top: 1.4em;
+  }
+  & a {
+    color: var(--color-leaf);
+    font-weight: 550;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  & ul {
+    list-style: square;
+    padding-left: 1.2em;
+  }
+  & ol {
+    list-style: decimal;
+    padding-left: 1.4em;
+  }
+  & li + li {
+    margin-top: 0.35em;
+  }
+  & li::marker {
+    color: var(--color-leaf);
+  }
+  & strong {
+    color: var(--color-ink);
+    font-weight: 650;
+  }
+  & blockquote {
+    background: var(--color-wash);
+    padding: 1em 1.2em;
+    border-radius: var(--radius-box);
+  }
+  & table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.95em;
+  }
+  & th,
+  & td {
+    text-align: left;
+    padding: 0.6em 0.8em 0.6em 0;
+    border-bottom: 1px solid var(--color-line);
+    vertical-align: top;
+  }
+  & img {
+    border-radius: var(--radius-box);
+    max-width: 100%;
+    height: auto;
+  }
+  & hr {
+    border-color: var(--color-line);
+    margin-block: 2em;
+  }
+}
+
+/* The patchwork: fields come up one after another, once. */
+.plot {
+  animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 55ms);
+}
+.plot-pattern {
+  transition: background-position 1.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.group\/plot:hover .plot-pattern {
+  background-position: 28px 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
+
+/* The page behind an open panel stays put. */
+html:has(dialog:modal) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0.05);
+  }
+  to {
+    transform: scaleX(0.95);
+  }
+}
