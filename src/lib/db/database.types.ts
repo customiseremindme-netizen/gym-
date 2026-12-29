@@ -533,6 +533,7 @@ export type Database = {
       "log_search": { Args: { "p_results": number,"p_term": string }; Returns: undefined },
       "mark_cod_collected": { Args: { "p_order_id": string }; Returns: undefined },
       "mark_order_paid": { Args: { "p_amount_paise": number,"p_method": string,"p_order_id": string,"p_payment_status": string,"p_provider"?: string,"p_provider_order_id": string,"p_provider_payment_id": string,"p_raw": Json }; Returns: string },
+      "mark_paid_by_staff": { Args: { "p_method": string,"p_order_id": string,"p_reference"?: string }; Returns: undefined },
       "my_staff_access": { Args: Record<PropertyKey, never>; Returns: { "permissions": (string)[],"role": string }[] },
       "publish_cms_page": { Args: { "p_group_id": string }; Returns: undefined },
       "publish_sections": { Args: { "p_page": string }; Returns: undefined },
@@ -555,6 +556,7 @@ export type Database = {
       "start_cart_recovery": { Args: { "p_cart_id": string,"p_token_hash": string }; Returns: boolean },
       "track_visit": { Args: { "p_campaign"?: string,"p_device"?: string,"p_path"?: string,"p_source"?: string,"p_step": string,"p_visitor": string }; Returns: undefined },
       "unpublish_cms_page": { Args: { "p_group_id": string }; Returns: undefined },
+      "update_shipment": { Args: { "p_log"?: boolean,"p_note"?: string,"p_shipment": Json,"p_shipment_id": string }; Returns: { "order_after": string,"order_before": string,"order_id": string,"status": string,"was": string } },
       "update_refund_status": { Args: { "p_provider_refund_id": string,"p_status": string }; Returns: undefined }
     }
     Enums: { [_ in never]: never }

@@ -18,30 +18,27 @@ export function shiprocketStatus(currentStatus: string | null | undefined): Trac
 
 /**
  * Fetches a Shiprocket shipment's tracking (the courier's answer is always
- * fetched from Shiprocket itself), stores it, and moves the order along:
- * on the way → "Shipped" (customer emailed once), delivered → "Delivered".
+ * fetched from Shiprocket itself), stores it, and moves the order along. The
+ * customer gets an email when the parcel leaves and when everything has arrived.
  * Used by the dashboard button, the courier webhook and the scheduled job.
  */
 export async function syncShiprocketShipment(shipmentId: string): Promise<{ status: TrackingStatus; orderId: string }> {
   const db = requireServiceDb();
-  const { data: shipment } = await db.from("shipments").select("id, order_id, provider_shipment_id").eq("id", shipmentId).maybeSingle();
+  const { data: shipment } = await db.from("shipments").select("id, order_id, provider_shipment_id, status").eq("id", shipmentId).maybeSingle();
   if (!shipment?.provider_shipment_id) throw new Error("This shipment isn't linked to Shiprocket.");
   const tracking = await trackShiprocketShipment(shipment.provider_shipment_id);
   const t = tracking.tracking_data;
   const track = t?.shipment_track?.[0];
   const status = shiprocketStatus(track?.current_status);
   const trackingUrl = t?.track_url && /^https:\/\//.test(t.track_url) ? t.track_url : undefined;
-  await db
-    .from("shipments")
-    .update({
-      awb_code: track?.awb_code || undefined,
-      tracking_number: track?.awb_code || undefined,
-      carrier: track?.courier_name || undefined,
-      tracking_url: trackingUrl,
-      ...(status ? { status } : {}),
-      ...(status === "delivered" ? { delivered_at: new Date().toISOString() } : {}),
-    })
-    .eq("id", shipment.id);
+  const details: Record<string, string> = {};
+  if (track?.awb_code) Object.assign(details, { awb_code: track.awb_code, tracking_number: track.awb_code });
+  if (track?.courier_name) details.carrier = track.courier_name;
+  if (trackingUrl) details.tracking_url = trackingUrl;
+  // Never backwards: what has been delivered stays delivered.
+  if (status && shipment.status !== "delivered") details.status = status;
+  const { data: moved, error } = await db.rpc("update_shipment", { p_shipment_id: shipment.id, p_shipment: details, p_log: false });
+  if (error || !moved) throw error ?? new Error("The parcel could not be updated.");
   const activities = (t?.shipment_track_activities ?? []).slice(0, 20);
   if (activities.length > 0) {
     await db.from("shipment_events").delete().eq("shipment_id", shipment.id).eq("source", "shiprocket");
@@ -57,29 +54,11 @@ export async function syncShiprocketShipment(shipmentId: string): Promise<{ stat
     );
   }
 
-  // Move the order along (never backwards) and tell the customer.
-  const { data: order } = await db.from("orders").select("status, fulfillment_status").eq("id", shipment.order_id).maybeSingle();
-  if (order?.status === "placed" && status) {
-    const next = status === "delivered" ? "delivered" : "shipped";
-    const already = next === "shipped" ? ["shipped", "delivered", "returned"] : ["delivered", "returned"];
-    if (!already.includes(order.fulfillment_status)) {
-      const { error } = await db.rpc("set_fulfillment_status", {
-        p_order_id: shipment.order_id,
-        p_status: next,
-        p_message: next === "shipped" ? "Your order is on its way." : "Your order was delivered.",
-        p_customer_visible: true,
-      });
-      if (error) logError("tracking.fulfilment", error, { orderId: shipment.order_id });
-      else {
-        await notifyOrder(
-          shipment.order_id,
-          next === "shipped" ? "order_shipped" : "order_delivered",
-          trackingExtra({ carrier: track?.courier_name, trackingNumber: track?.awb_code, trackingUrl: trackingUrl ?? null }),
-        );
-        revalidateStorefront();
-      }
-    }
-  }
+  // Tell the customer when this parcel left, and when everything has arrived.
+  const extra = trackingExtra({ carrier: track?.courier_name, trackingNumber: track?.awb_code, trackingUrl: trackingUrl ?? null });
+  if (["pending", "packed"].includes(moved.was) && ["in_transit", "out_for_delivery", "delivered"].includes(moved.status)) await notifyOrder(shipment.order_id, "order_shipped", extra);
+  if (moved.order_after === "delivered" && moved.order_before !== "delivered") await notifyOrder(shipment.order_id, "order_delivered", extra);
+  if (moved.order_after !== moved.order_before) revalidateStorefront();
   return { status, orderId: shipment.order_id };
 }
 

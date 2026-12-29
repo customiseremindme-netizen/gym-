@@ -33,27 +33,41 @@ async function lockPlacedOrder(conn: Conn, orderId: string) {
   return order;
 }
 
-/** Works out the order's status from what has been sent and what came back. */
+/**
+ * Works out the order's status from its parcels and what came back. A parcel that is
+ * booked but not collected yet counts as packed; an order is delivered once every parcel is.
+ */
 async function refreshFulfilment(conn: Conn, orderId: string, before: string): Promise<string> {
   const sum = await one(
     conn,
-    "SELECT SUM(quantity) AS total, SUM(LEAST(shipped_quantity, quantity)) AS shipped, SUM(returned_quantity) AS returned FROM order_items WHERE order_id = ?",
+    "SELECT SUM(quantity) AS total, SUM(LEAST(shipped_quantity, quantity)) AS packed, SUM(returned_quantity) AS returned FROM order_items WHERE order_id = ?",
+    [orderId],
+  );
+  const parcels = await one(
+    conn,
+    `SELECT COUNT(DISTINCT s.id) AS n, COUNT(DISTINCT IF(s.status = 'delivered', s.id, NULL)) AS delivered, COALESCE(SUM(IF(s.status IN ('pending', 'packed'), si.quantity, 0)), 0) AS waiting
+       FROM shipments s LEFT JOIN shipment_items si ON si.shipment_id = s.id WHERE s.order_id = ? AND s.status NOT IN ('cancelled', 'returned')`,
     [orderId],
   );
   const total = Number(sum?.total ?? 0);
-  const shipped = Number(sum?.shipped ?? 0);
+  const packed = Number(sum?.packed ?? 0);
   const returned = Number(sum?.returned ?? 0);
+  const shipped = Math.max(0, packed - Number(parcels?.waiting ?? 0));
+  const count = Number(parcels?.n ?? 0);
   let next = before;
   if (shipped > 0 && returned >= shipped && shipped >= total) next = "returned";
-  else if (shipped >= total && total > 0) next = before === "delivered" ? "delivered" : "shipped";
+  else if (shipped >= total && total > 0) next = before === "delivered" || (count > 0 && Number(parcels?.delivered ?? 0) === count) ? "delivered" : "shipped";
   else if (shipped > 0) next = "partially_shipped";
+  else if (packed >= total && total > 0) next = "packed";
   else if (["partially_shipped", "shipped"].includes(before)) next = "processing";
   if (next !== before) {
-    await exec(conn, "UPDATE orders SET fulfillment_status = ?, shipped_at = IF(? IN ('shipped', 'partially_shipped'), COALESCE(shipped_at, UTC_TIMESTAMP(3)), shipped_at) WHERE id = ?", [
-      next,
-      next,
-      orderId,
-    ]);
+    await exec(
+      conn,
+      `UPDATE orders SET fulfillment_status = ?,
+              shipped_at = IF(? IN ('shipped', 'partially_shipped', 'delivered'), COALESCE(shipped_at, UTC_TIMESTAMP(3)), shipped_at),
+              delivered_at = IF(? = 'delivered', COALESCE(delivered_at, UTC_TIMESTAMP(3)), delivered_at) WHERE id = ?`,
+      [next, next, next, orderId],
+    );
   }
   return next;
 }
@@ -133,8 +147,55 @@ export async function create_shipment(ctx: DbContext, args: Record<string, unkno
     const status = await refreshFulfilment(conn, orderId, String(order.fulfillment_status));
     const by = s.carrier ? ` with ${String(s.carrier)}` : "";
     const number = s.tracking_number ? `, tracking number ${String(s.tracking_number)}` : "";
-    await orderEvent(conn, orderId, "shipment", `${status === "partially_shipped" ? "Part of your order is" : "Your order is"} on its way${by}${number}.`, "customer", actorId(ctx));
+    if (sent) await orderEvent(conn, orderId, "shipment", `${status === "partially_shipped" ? "Part of your order is" : "Your order is"} on its way${by}${number}.`, "customer", actorId(ctx));
+    else await orderEvent(conn, orderId, "shipment", `Parcel booked${by}. Waiting for collection.`, "internal", actorId(ctx));
     return { shipment_id: shipmentId, fulfillment_status: status };
+  });
+}
+
+const PARCEL_STATUS = ["pending", "packed", "shipped", "in_transit", "out_for_delivery", "delivered", "returned"];
+const PARCEL_NEWS: Record<string, string> = {
+  out_for_delivery: "Your parcel is out for delivery today.",
+  delivered: "Your parcel was delivered.",
+  returned: "The courier is bringing your parcel back to us. We'll get in touch.",
+};
+
+/**
+ * A parcel moved on, or its tracking details changed. The order's own status follows.
+ * Returns { order_id, was, status, order_before, order_after } so the caller knows what to email.
+ */
+export async function update_shipment(ctx: DbContext, args: Record<string, unknown>, pool: Pool) {
+  requirePerm(ctx, "orders.write");
+  const shipmentId = String(args.p_shipment_id ?? "");
+  const s = (args.p_shipment ?? {}) as Record<string, unknown>;
+  return tx(pool, async (conn) => {
+    const at = await one(conn, "SELECT order_id FROM shipments WHERE id = ?", [shipmentId]);
+    if (!at) raise("SHIPMENT_NOT_FOUND");
+    const order = await one(conn, "SELECT id, status, fulfillment_status FROM orders WHERE id = ? FOR UPDATE", [at.order_id]);
+    const shipment = await one(conn, "SELECT * FROM shipments WHERE id = ? FOR UPDATE", [shipmentId]);
+    if (!order || !shipment) raise("SHIPMENT_NOT_FOUND");
+    if (shipment.status === "cancelled") raise("SHIPMENT_CANCELLED");
+    const status = str(s.status) ?? String(shipment.status);
+    if (!PARCEL_STATUS.includes(status)) raise("INVALID_STATUS");
+    const pick = (key: string, max: number) => (key in s ? left(str(s[key]), max) : (shipment[key] as string | null));
+    await exec(
+      conn,
+      `UPDATE shipments SET carrier = ?, tracking_number = ?, tracking_url = ?, awb_code = ?, status = ?,
+              shipped_at = IF(? IN ('shipped', 'in_transit', 'out_for_delivery', 'delivered'), COALESCE(shipped_at, UTC_TIMESTAMP(3)), shipped_at),
+              delivered_at = IF(? = 'delivered', COALESCE(delivered_at, UTC_TIMESTAMP(3)), NULL) WHERE id = ?`,
+      [pick("carrier", 80), pick("tracking_number", 80), pick("tracking_url", 500), pick("awb_code", 80), status, status, status, shipmentId],
+    );
+    let after = String(order.fulfillment_status);
+    if (status !== shipment.status) {
+      if (bool(args.p_log, true)) await insertRow(conn, "shipment_events", { shipment_id: shipmentId, status, description: left(str(args.p_note), 300), source: "admin" });
+      if (order.status === "placed") after = await refreshFulfilment(conn, String(order.id), after);
+      const wasWaiting = !SENT.includes(String(shipment.status));
+      const by = pick("carrier", 80) ? ` with ${pick("carrier", 80)}` : "";
+      const number = pick("tracking_number", 80) ? `, tracking number ${pick("tracking_number", 80)}` : "";
+      const news = PARCEL_NEWS[status] ?? (wasWaiting && SENT.includes(status) ? `${after === "partially_shipped" ? "Part of your order is" : "Your order is"} on its way${by}${number}.` : null);
+      if (news) await orderEvent(conn, String(order.id), "shipment", status === "delivered" && after === "delivered" ? "Your order was delivered." : news, "customer", actorId(ctx));
+    }
+    return { order_id: String(order.id), was: String(shipment.status), status, order_before: String(order.fulfillment_status), order_after: after };
   });
 }
 
@@ -143,11 +204,13 @@ export async function cancel_shipment(ctx: DbContext, args: Record<string, unkno
   requirePerm(ctx, "orders.write");
   const shipmentId = String(args.p_shipment_id ?? "");
   await tx(pool, async (conn) => {
+    const at = await one(conn, "SELECT order_id FROM shipments WHERE id = ?", [shipmentId]);
+    if (!at) raise("SHIPMENT_NOT_FOUND");
+    const order = await one(conn, "SELECT id, fulfillment_status FROM orders WHERE id = ? FOR UPDATE", [at.order_id]);
     const shipment = await one(conn, "SELECT id, order_id, status FROM shipments WHERE id = ? FOR UPDATE", [shipmentId]);
     if (!shipment) raise("SHIPMENT_NOT_FOUND");
     if (shipment.status === "cancelled") return;
     if (shipment.status === "delivered") raise("SHIPMENT_DELIVERED");
-    const order = await one(conn, "SELECT id, fulfillment_status FROM orders WHERE id = ? FOR UPDATE", [shipment.order_id]);
     const items = await all(conn, "SELECT order_item_id, quantity FROM shipment_items WHERE shipment_id = ?", [shipmentId]);
     for (const item of items) {
       await exec(conn, "UPDATE order_items SET shipped_quantity = GREATEST(0, shipped_quantity - ?) WHERE id = ?", [Number(item.quantity), item.order_item_id]);

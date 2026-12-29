@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCronSecret } from "@/lib/env";
 import { getServiceDb } from "@/lib/db/client";
 import { releaseExpiredReservations } from "@/lib/commerce/checkout";
+import { sendDueCartReminders } from "@/lib/commerce/recovery";
 import { revalidateStorefront } from "@/lib/cache";
 import { safeEqual } from "@/lib/security/tokens";
 import { logError, logInfo } from "@/lib/monitoring";
@@ -13,10 +14,11 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Scheduled job, called daily by a Hostinger cron job with the header
- * `Authorization: Bearer <CRON_SECRET>` (see docs/SETUP_GUIDE.md, Part 5).
- * - Checks unpaid orders whose payment window expired with Razorpay, marks
- *   them paid if the payment actually succeeded, otherwise releases stock.
+ * Scheduled job, best called once an hour by a cron job with the header
+ * `Authorization: Bearer <CRON_SECRET>` (see docs/SETUP_GUIDE.md).
+ * - Asks the payment provider about unpaid orders whose time ran out, marks
+ *   them paid if the payment went through after all, otherwise releases stock.
+ * - Sends basket reminders to people who asked for one (Settings, Checkout).
  * - Cleans up old rate-limit counters, expired sign-in sessions and review
  *   uploads that were never attached to a review.
  * - Refreshes courier tracking (Shiprocket) for shipments on the way.
@@ -33,7 +35,8 @@ export async function GET(request: Request) {
   await deleteOrphanReviewMedia().catch((e) => logError("cron.review_media", e));
   // Courier tracking for shipments not yet delivered (Shiprocket).
   const tracked = isShiprocketConfigured() ? await syncOpenShiprocketShipments(30).catch((e) => (logError("cron.tracking", e), 0)) : 0;
+  const reminders = await sendDueCartReminders(20).catch((e) => (logError("cron.reminders", e), 0));
   if (result.released > 0 || result.paid > 0) revalidateStorefront();
-  logInfo("cron.reconcile", "done", { ...result, tracked });
-  return NextResponse.json({ ok: true, ...result, tracked });
+  logInfo("cron.reconcile", "done", { ...result, tracked, reminders });
+  return NextResponse.json({ ok: true, ...result, tracked, reminders });
 }

@@ -13,15 +13,7 @@ import type { AllSettings } from "@/lib/settings/schema";
 import { isInvoiceable, renderInvoicePdf, type InvoiceOrder } from "@/lib/invoices/pdf";
 import type { EmailAttachment } from "@/lib/email/send";
 
-export type OrderTemplate =
-  | "order_placed"
-  | "payment_confirmed"
-  | "order_shipped"
-  | "order_delivered"
-  | "order_cancelled"
-  | "refund_issued"
-  | "invoice"
-  | "admin_new_order";
+export type OrderTemplate = "order_placed" | "payment_link" | "payment_confirmed" | "order_shipped" | "order_delivered" | "order_cancelled" | "refund_issued" | "invoice" | "admin_new_order";
 
 /** Templates that should only ever be sent once per order. */
 const ONCE_ONLY: OrderTemplate[] = ["order_placed", "payment_confirmed", "admin_new_order", "order_delivered", "order_cancelled", "invoice"];
@@ -31,6 +23,7 @@ const WITH_INVOICE: OrderTemplate[] = ["payment_confirmed", "invoice"];
 
 const HEADINGS: Record<OrderTemplate, string> = {
   order_placed: "We've got your order",
+  payment_link: "Your order is ready to pay",
   payment_confirmed: "Your order is confirmed",
   order_shipped: "Your order is on its way",
   order_delivered: "Your order was delivered",
@@ -47,7 +40,13 @@ const HEADINGS: Record<OrderTemplate, string> = {
 export async function notifyOrder(
   orderId: string,
   template: OrderTemplate,
-  extra?: { blocks?: EmailBlock[]; force?: boolean },
+  extra?: {
+    blocks?: EmailBlock[];
+    /** Send it even if this kind of email went out before or is switched off. */
+    force?: boolean;
+    /** A private link to the order, for the button. */
+    url?: string;
+  },
 ): Promise<void> {
   try {
     const admin = getServiceDb();
@@ -107,17 +106,24 @@ export async function notifyOrder(
       recipients = [order.email];
       subject = fillTemplate(config?.subject ?? `${HEADINGS[template]}: ${order.order_number}`, values);
       intro = fillTemplate(
-        config?.intro || (template === "invoice" ? "Thank you for your payment. Your invoice for order {{order_number}} is attached as a PDF." : ""),
+        config?.intro ||
+          (template === "invoice"
+            ? "Thank you for your payment. Your invoice for order {{order_number}} is attached as a PDF."
+            : template === "payment_link"
+              ? "We've made order {{order_number}} for you. Pay online to confirm it. We're holding the items for you for a while."
+              : ""),
         values,
       );
-      orderUrl = order.user_id
-        ? `${siteUrl}/account/orders/${encodeURIComponent(order.order_number)}`
-        : `${siteUrl}/track-order?order=${encodeURIComponent(order.order_number)}`;
+      orderUrl = extra?.url
+        ? extra.url
+        : order.user_id
+          ? `${siteUrl}/account/orders/${encodeURIComponent(order.order_number)}`
+          : `${siteUrl}/track-order?order=${encodeURIComponent(order.order_number)}`;
     }
 
     const blocks: EmailBlock[] = [paragraph(intro), ...(extra?.blocks ?? [])];
     // Orders paid by UPI to the shop's own UPI ID: tell the customer how to pay.
-    if (template === "order_placed" && order.payment_method === "upi_manual" && order.payment_status !== "paid") {
+    if (["order_placed", "payment_link"].includes(template) && order.payment_method === "upi_manual" && order.payment_status !== "paid") {
       const { checkout } = settings;
       blocks.push(
         notice(
@@ -133,7 +139,10 @@ export async function notifyOrder(
       heading: HEADINGS[template],
       greeting: template === "admin_new_order" ? null : `Hi ${order.customer_name},`,
       blocks,
-      button: { label: template === "admin_new_order" ? "Open the order" : "View your order", url: orderUrl },
+      button: {
+        label: template === "admin_new_order" ? "Open the order" : template === "payment_link" ? `Pay ${formatINR(order.total_paise - order.gift_card_paise)}` : "View your order",
+        url: orderUrl,
+      },
     });
 
     // The invoice PDF goes with the payment confirmation (and the separate invoice email).
@@ -167,7 +176,7 @@ export async function notifyOrder(
       error: result.error ?? null,
     });
 
-    if (template !== "admin_new_order" && template !== "invoice" && order.whatsapp_updates) {
+    if (!["admin_new_order", "invoice", "payment_link"].includes(template) && order.whatsapp_updates) {
       await notifyWhatsApp({ orderId, template, order, orderUrl, settings });
     }
   } catch (error) {
@@ -189,13 +198,7 @@ const WHATSAPP_TEMPLATE_SETTING: Partial<Record<OrderTemplate, keyof AllSettings
  * customer agreed at checkout. Template body: {{1}} first name,
  * {{2}} order number, {{3}} link (tracking link for "shipped", otherwise the order page).
  */
-async function notifyWhatsApp(input: {
-  orderId: string;
-  template: OrderTemplate;
-  order: { order_number: string; customer_name: string; phone: string };
-  orderUrl: string;
-  settings: AllSettings;
-}) {
+async function notifyWhatsApp(input: { orderId: string; template: OrderTemplate; order: { order_number: string; customer_name: string; phone: string }; orderUrl: string; settings: AllSettings }) {
   const { notifications } = input.settings;
   const key = WHATSAPP_TEMPLATE_SETTING[input.template];
   const name = key ? String(notifications[key] ?? "") : "";
@@ -214,13 +217,7 @@ async function notifyWhatsApp(input: {
   }
   let link = input.orderUrl;
   if (input.template === "order_shipped") {
-    const { data: shipment } = await admin
-      .from("shipments")
-      .select("tracking_url")
-      .eq("order_id", input.orderId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const { data: shipment } = await admin.from("shipments").select("tracking_url").eq("order_id", input.orderId).order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (shipment?.tracking_url) link = shipment.tracking_url;
   }
   const result = await sendWhatsAppTemplate({
@@ -265,18 +262,9 @@ async function notifyAdminWhatsApp(input: {
   const numbers = [...new Set(notifications.whatsapp_admin_numbers.map((n) => whatsappNumber(n)).filter((n): n is string => !!n))];
   if (!numbers.length) return;
   const admin = getServiceDb()!;
-  const { data: already } = await admin
-    .from("notification_log")
-    .select("recipient")
-    .eq("order_id", input.order.id)
-    .eq("template", "admin_new_order")
-    .eq("channel", "whatsapp")
-    .eq("status", "sent");
+  const { data: already } = await admin.from("notification_log").select("recipient").eq("order_id", input.order.id).eq("template", "admin_new_order").eq("channel", "whatsapp").eq("status", "sent");
   const done = new Set((already ?? []).map((r) => r.recipient));
-  const pay =
-    input.order.payment_method === "upi_manual" && input.order.payment_status !== "paid"
-      ? "UPI payment to check"
-      : (PAYMENT_LABEL[input.order.payment_method] ?? input.order.payment_method);
+  const pay = input.order.payment_method === "upi_manual" && input.order.payment_status !== "paid" ? "UPI payment to check" : (PAYMENT_LABEL[input.order.payment_method] ?? input.order.payment_method);
   const summary = `${input.order.customer_name}, ${formatINR(input.order.total_paise)}, ${pay}`;
   for (const to of numbers) {
     const masked = `+${to.slice(0, 4)}••••${to.slice(-3)}`;

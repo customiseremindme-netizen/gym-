@@ -2,6 +2,7 @@ import "server-only";
 import { createTransport } from "nodemailer";
 import { getEmailEnv, type SmtpEnv } from "@/lib/env";
 import { logError } from "@/lib/monitoring";
+import { hasEmail } from "@/lib/orders/contact";
 
 export type SendResult = { status: "sent" | "skipped" | "failed"; id?: string; error?: string };
 
@@ -47,11 +48,12 @@ export async function sendEmail(input: {
   fromName?: string;
   attachments?: EmailAttachment[];
 }): Promise<SendResult> {
+  const to = (Array.isArray(input.to) ? input.to : [input.to]).filter(hasEmail);
+  if (to.length === 0) return { status: "skipped", error: "This customer has no email address" };
   const env = getEmailEnv();
   if (!env) return { status: "skipped", error: "Email provider not configured" };
 
   const from = input.fromName && !env.from.includes("<") ? `${input.fromName} <${env.from}>` : env.from;
-  const to = Array.isArray(input.to) ? input.to : [input.to];
   if (env.provider === "smtp") {
     try {
       return await sendViaSmtp(env.smtp, { from, to, subject: input.subject, html: input.html, text: input.text, replyTo: input.replyTo, attachments: input.attachments });

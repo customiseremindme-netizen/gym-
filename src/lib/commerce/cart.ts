@@ -215,19 +215,36 @@ type ItemRow = {
 
 export type CartQuoteLine = QuoteLine & { image: CatalogImage | null; tone: ToneName };
 
-const LINE_SELECT = `product_variants ( id, title, sku, price_paise, mrp_paise, stock, track_stock, allow_backorder, weight_grams, is_active,
-        products ( id, slug, title, status, category_id, is_perishable, gst_rate, hsn_code, product_images ( url, alt, kind, sort_order, variant_id ) ) )`;
+const VARIANT_FIELDS = `id, title, sku, price_paise, mrp_paise, stock, track_stock, allow_backorder, weight_grams, is_active,
+        products ( id, slug, title, status, category_id, is_perishable, gst_rate, hsn_code, product_images ( url, alt, kind, sort_order, variant_id ) )`;
 
 /** Loads cart items with LIVE prices and stock from the database. */
 export async function loadCartLines(cartId: string): Promise<CartQuoteLine[]> {
   const db = getServiceDb();
   if (!db) return [];
-  const { data, error } = await db.from("cart_items").select(`quantity, ${LINE_SELECT}`).eq("cart_id", cartId).order("added_at");
+  const { data, error } = await db.from("cart_items").select(`quantity, product_variants ( ${VARIANT_FIELDS} )`).eq("cart_id", cartId).order("added_at");
   if (error) {
     logError("cart.lines", error);
     return [];
   }
-  const rows = ((data ?? []) as unknown as ItemRow[]).filter((row) => row.product_variants?.products);
+  return toQuoteLines((data ?? []) as unknown as ItemRow[]);
+}
+
+/** The same lines for a list of packs (orders made by staff). Keeps the given order. */
+export async function loadVariantLines(items: { variantId: string; quantity: number }[]): Promise<CartQuoteLine[]> {
+  const db = getServiceDb();
+  if (!db || items.length === 0) return [];
+  const { data, error } = await db.from("product_variants").select(VARIANT_FIELDS).in("id", items.map((i) => i.variantId));
+  if (error) {
+    logError("cart.variant_lines", error);
+    return [];
+  }
+  const found = new Map(((data ?? []) as unknown as NonNullable<ItemRow["product_variants"]>[]).map((v) => [v.id, v]));
+  return toQuoteLines(items.map((i) => ({ quantity: i.quantity, product_variants: found.get(i.variantId) ?? null })));
+}
+
+async function toQuoteLines(all: ItemRow[]): Promise<CartQuoteLine[]> {
+  const rows = all.filter((row) => row.product_variants?.products);
   if (rows.length === 0) return [];
   const [categories, catalog] = await Promise.all([getCategories(), getCatalog()]);
   const inCollections = new Map(catalog.map((p) => [p.id, p.collectionIds]));

@@ -309,7 +309,10 @@ export async function mark_order_paid(ctx: DbContext, args: Record<string, unkno
   return tx(pool, async (conn) => {
     const order = await one(conn, "SELECT * FROM orders WHERE id = ? FOR UPDATE", [orderId]);
     if (!order) raise("ORDER_NOT_FOUND");
-    if (order.payment_method !== provider) raise("WRONG_PAYMENT_METHOD");
+    // Staff may have noted the money as received another way before an online payment came in as well:
+    // that one is recorded too, and the order is flagged below.
+    const doubled = order.payment_method === "manual" && order.status === "placed";
+    if (order.payment_method !== provider && !doubled) raise("WRONG_PAYMENT_METHOD");
 
     // Record the payment (one row per provider payment id).
     let payment = await one(conn, "SELECT id, order_id FROM payments WHERE provider_payment_id = ? FOR UPDATE", [providerPaymentId]);
@@ -540,6 +543,36 @@ export async function mark_cod_collected(ctx: DbContext, args: Record<string, un
     await exec(conn, "UPDATE orders SET payment_status = 'cod_collected', paid_at = UTC_TIMESTAMP(3) WHERE id = ?", [orderId]);
     await exec(conn, "UPDATE payments SET status = 'captured' WHERE order_id = ? AND provider = 'cod'", [orderId]);
     await orderEvent(conn, orderId, "cod_collected", "Cash on delivery payment collected.", "internal", actorId(ctx));
+  });
+  return null;
+}
+
+/** Staff note that the money for an unpaid order came another way (cash, bank transfer, their own UPI app). */
+export async function mark_paid_by_staff(ctx: DbContext, args: Record<string, unknown>, pool: Pool) {
+  requirePerm(ctx, "orders.write");
+  const orderId = String(args.p_order_id ?? "");
+  const reference = left(str(args.p_reference), 40);
+  await tx(pool, async (conn) => {
+    const order = await one(conn, "SELECT status, total_paise, gift_card_paise FROM orders WHERE id = ? FOR UPDATE", [orderId]);
+    if (!order) raise("ORDER_NOT_FOUND");
+    if (order.status !== "pending_payment") raise("NOT_WAITING_FOR_PAYMENT");
+    await insertRow(conn, "payments", {
+      order_id: orderId,
+      provider: "manual",
+      provider_payment_id: `manual:${orderId}`,
+      amount_paise: dueOf(order as never),
+      status: "captured",
+      method: left(str(args.p_method), 40) ?? "manual",
+    });
+    await exec(
+      conn,
+      `UPDATE orders SET status = 'placed', payment_status = 'paid', payment_method = 'manual', payment_reference = COALESCE(?, payment_reference),
+              paid_at = UTC_TIMESTAMP(3), placed_at = UTC_TIMESTAMP(3), reservation_expires_at = NULL, needs_attention = 0, attention_reason = NULL WHERE id = ?`,
+      [reference, orderId],
+    );
+    await exec(conn, "UPDATE discount_usages SET status = 'used' WHERE order_id = ?", [orderId]);
+    await orderEvent(conn, orderId, "paid", "Payment received. Your order is confirmed.", "customer", actorId(ctx));
+    await clearOrderCart(conn, orderId);
   });
   return null;
 }

@@ -91,3 +91,12 @@ export function calculateTax(input: {
     },
   };
 }
+
+/** The same tax for another buyer state: CGST and SGST inside the seller's state, IGST outside. */
+export function retaxForState(breakdown: TaxBreakdown, buyerState: string, sellerState: string): TaxBreakdown {
+  if (!breakdown.configured) return breakdown;
+  const tax = breakdown.cgst_paise + breakdown.sgst_paise + breakdown.igst_paise;
+  const intra = buyerState.trim().toLowerCase() === sellerState.trim().toLowerCase();
+  const cgst = intra ? Math.floor(tax / 2) : 0;
+  return { ...breakdown, intra_state: intra, cgst_paise: cgst, sgst_paise: intra ? tax - cgst : 0, igst_paise: intra ? 0 : tax };
+}
