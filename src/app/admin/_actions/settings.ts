@@ -12,21 +12,11 @@ import { getReadyPool } from "@/lib/db/install";
 import { exec, one } from "@/lib/db/rpc/helpers";
 import { getPhonePeEnv, getRazorpayEnv } from "@/lib/env";
 import { getAllSettings, getSetting } from "@/lib/settings";
+import { settingPermission } from "@/lib/settings/permissions";
 import { PUBLIC_SETTINGS, settingsSchemas, type AllSettings, type SettingsKey } from "@/lib/settings/schema";
 
 const SETTING_KEYS = Object.keys(settingsSchemas) as [SettingsKey, ...SettingsKey[]];
 const TEMPLATE_KEYS = ["order_placed", "payment_confirmed", "order_shipped", "order_delivered", "order_cancelled", "refund_issued"];
-
-/** Settings that belong to people other than the owner and admins. */
-const PERMISSION_FOR: Partial<Record<SettingsKey, "shipping.write" | "content.write" | "marketing.write">> = {
-  shipping: "shipping.write",
-  delivery: "shipping.write",
-  navigation: "content.write",
-  footer: "content.write",
-  announcement: "content.write",
-  product_page: "content.write",
-  newsletter: "marketing.write",
-};
 
 async function store(db: Db, user: SessionUser, key: SettingsKey, value: unknown) {
   const row = { key, value: value as never, is_public: (PUBLIC_SETTINGS as readonly string[]).includes(key), updated_by: user.id, updated_at: new Date().toISOString() };
@@ -48,7 +38,7 @@ function assertUsable(key: SettingsKey, value: Record<string, unknown>) {
 export async function saveSettingsAction(groups: Partial<Record<SettingsKey, unknown>>, title: string): Promise<ActionResult> {
   const keys = z.array(z.enum(SETTING_KEYS)).min(1).max(8).safeParse(Object.keys(groups ?? {}));
   if (!keys.success) return { ok: false, message: "Nothing to save." };
-  const permissions = [...new Set(keys.data.map((k) => PERMISSION_FOR[k] ?? "settings.write"))];
+  const permissions = [...new Set(keys.data.map((k) => settingPermission(k)))];
   // Everything in one form needs the same permission; a mix needs the strictest.
   return runAdminAction(permissions.includes("settings.write") ? "settings.write" : permissions[0]!, async ({ db, user }) => {
     if (permissions.length > 1 && !permissions.includes("settings.write")) throw new UserFacingError("Please save these settings separately.");

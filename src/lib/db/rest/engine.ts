@@ -388,11 +388,22 @@ export async function insertRows(
     const rule = rules(tableName);
     if (ctx.kind === "anon" || !rule.insert) forbidden(`permission denied for table ${tableName}`);
     for (const row of rowsIn) if (!rule.insert(ctx, row)) rlsDenied(tableName);
-    if (prefer.resolution === "merge" && rule.update?.(ctx, "t") !== true) forbidden(`permission denied for table ${tableName}`);
   }
 
   const conflict = query.onConflict?.length ? query.onConflict : table.primaryKey;
   for (const c of conflict) columnDef(tableName, table, c);
+  if (ctx.kind !== "service" && prefer.resolution === "merge") {
+    // "Insert or change": rows that exist already must be ones this person may change.
+    const { update, updateCheck } = rules(tableName);
+    const may = update?.(ctx, "t0") ?? false;
+    if (may === false) forbidden(`permission denied for table ${tableName}`);
+    for (const row of rowsIn) if (updateCheck && !updateCheck(ctx, row)) rlsDenied(tableName);
+    if (may !== true) {
+      const existing = identityCond("t0", conflict, rowsIn);
+      const locked = await select(conn, `SELECT 1 AS x FROM ${q(tableName)} t0 WHERE (${existing.sql}) AND COALESCE((${may.sql}), 0) = 0 FOR UPDATE`, [...existing.params, ...may.params]);
+      if (locked.length) rlsDenied(tableName);
+    }
+  }
   const identityColumns = prefer.resolution ? conflict : table.primaryKey;
   const identities: Record<string, unknown>[] = [];
 

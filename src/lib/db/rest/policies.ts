@@ -1,4 +1,5 @@
 import type { Permission } from "@/lib/auth/permissions";
+import { settingPermission, settingsFor } from "@/lib/settings/permissions";
 import { hasPerm, type DbContext } from "./context";
 
 /**
@@ -201,8 +202,13 @@ export const RULES: Record<string, TableRules> = {
 
   settings: {
     read: (ctx, a) => anyOf(c(`${a}.is_public = 1`), ctx.kind === "user" && ctx.isStaff),
-    insert: (ctx) => perm(ctx, "settings.write"),
-    update: (ctx) => perm(ctx, "settings.write"),
+    insert: (ctx, row) => perm(ctx, "settings.write", settingPermission(String(row.key))),
+    // Marketing may change the newsletter, for example, but not the payment settings.
+    update: (ctx, a) => {
+      const keys = settingsFor((p) => perm(ctx, p));
+      return anyOf(perm(ctx, "settings.write"), keys.length > 0 && c(`${a}.\`key\` IN (${keys.map(() => "?").join(", ")})`, ...keys));
+    },
+    updateCheck: (ctx, patch) => patch.key === undefined || perm(ctx, "settings.write", settingPermission(String(patch.key))),
     delete: (ctx) => perm(ctx, "settings.write"),
   },
   audit_logs: readOnlyFor("audit.view"),

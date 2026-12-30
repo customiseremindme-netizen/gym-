@@ -17,6 +17,7 @@ import type { Json } from "@/lib/db/database.types";
 import { getPhonePeEnv, getRazorpayEnv } from "@/lib/env";
 import { formatINR } from "@/lib/money";
 import { logError } from "@/lib/monitoring";
+import { joinNewsletter } from "@/lib/newsletter";
 import { notifyOrder } from "@/lib/notifications/order-notifications";
 import { ORDER_NUMBER } from "@/lib/orders/view";
 import { createPhonePePayment, newMerchantOrderId, PAY_RETURN_PATH, payReturnCookie } from "@/lib/payments/phonepe";
@@ -282,7 +283,7 @@ export async function placeOrderAction(payload: unknown): Promise<PlaceOrderResu
   // Nothing here may hold the order up.
   await Promise.allSettled([
     user ? saveCustomerDetails(user.id, input) : null,
-    input.marketing_consent ? subscribeFromCheckout(input.email, settings.newsletter.consent_text) : null,
+    input.marketing_consent ? joinNewsletter(input.email, "checkout", settings.newsletter.consent_text) : null,
   ]);
   after(() => trackVisit("order", { path: "/checkout" }));
 
@@ -339,16 +340,6 @@ async function saveCustomerDetails(userId: string, input: CheckoutInput) {
     pincode: a.pincode,
     is_default: (existing ?? []).length === 0,
   });
-}
-
-async function subscribeFromCheckout(email: string, consentText: string) {
-  const db = getServiceDb();
-  if (!db) return;
-  const { data: existing } = await db.from("subscribers").select("id, status").eq("email", email).maybeSingle();
-  if (existing?.status === "subscribed") return;
-  const record = { email, status: "subscribed", consent_text: consentText, consent_at: new Date().toISOString(), source: "checkout", unsubscribed_at: null };
-  if (existing) await db.from("subscribers").update(record).eq("id", existing.id);
-  else await db.from("subscribers").insert({ ...record, unsubscribe_token: randomToken(24) });
 }
 
 /** An order that its owner, or whoever holds the private link, may act on. */

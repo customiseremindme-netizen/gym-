@@ -14,7 +14,7 @@ import { getAllSettings } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Create order" };
 
-/** What the form starts with: a copy of another order, or a known customer. */
+/** What the form starts with: a copy of another order, a known customer, or a wholesale enquiry. */
 async function startFrom(params: SearchParams): Promise<NewOrderStart | null> {
   const from = param(params, "from", 36);
   const customer = param(params, "customer", 254);
@@ -32,6 +32,12 @@ async function startFrom(params: SearchParams): Promise<NewOrderStart | null> {
       billing: data.billing_address && JSON.stringify(billing) !== JSON.stringify(shipping) ? billing : null,
       tags: (data.tags as string[] | null) ?? [],
     };
+  }
+  const enquiry = param(params, "enquiry", 36);
+  if (/^[0-9a-f-]{36}$/i.test(enquiry)) {
+    const { data: e } = await getServiceDb()!.from("b2b_enquiries").select("business_name, contact_name, email, phone, city, state").eq("id", enquiry).maybeSingle();
+    if (!e) return null;
+    return { items: [], email: e.email, shipping: { ...toPickAddress(null), full_name: e.contact_name, phone: e.phone, line1: e.business_name, city: e.city, state: e.state }, billing: null, tags: ["Wholesale"] };
   }
   if (customer) {
     const [found] = await pick("customers", { ids: [customer] });

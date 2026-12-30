@@ -127,11 +127,13 @@ export type Database = {
         Relationships: []
       }
       "contact_messages": {
-        Row: { "created_at": string; "email": string; "id": string; "message": string; "name": string; "phone": string | null; "status": string; "subject": string | null; "updated_at": string }
+        Row: { "created_at": string; "email": string; "id": string; "message": string; "name": string; "phone": string | null; "replied_at": string | null; "replied_by": string | null; "reply": string | null; "status": string; "subject": string | null; "updated_at": string }
         ComputedFields: never
-        Insert: { "created_at"?: string; "email": string; "id"?: string; "message": string; "name": string; "phone"?: string | null; "status"?: string; "subject"?: string | null; "updated_at"?: string }
-        Update: { "created_at"?: string; "email"?: string; "id"?: string; "message"?: string; "name"?: string; "phone"?: string | null; "status"?: string; "subject"?: string | null; "updated_at"?: string }
-        Relationships: []
+        Insert: { "created_at"?: string; "email": string; "id"?: string; "message": string; "name": string; "phone"?: string | null; "replied_at"?: string | null; "replied_by"?: string | null; "reply"?: string | null; "status"?: string; "subject"?: string | null; "updated_at"?: string }
+        Update: { "created_at"?: string; "email"?: string; "id"?: string; "message"?: string; "name"?: string; "phone"?: string | null; "replied_at"?: string | null; "replied_by"?: string | null; "reply"?: string | null; "status"?: string; "subject"?: string | null; "updated_at"?: string }
+        Relationships: [
+          { foreignKeyName: "contact_messages_replied_by_fkey"; columns: ["replied_by"]; isOneToOne: false; referencedRelation: "auth_users"; referencedColumns: ["id"] },
+        ]
       }
       "counters": {
         Row: { "name": string; "value": number }
@@ -516,7 +518,7 @@ export type Database = {
       "adjust_gift_card": { Args: { "p_card_id": string,"p_delta_paise": number }; Returns: number },
       "adjust_stock": { Args: { "p_counted"?: number,"p_delta"?: number,"p_note"?: string,"p_reason": string,"p_set_to"?: number,"p_variant_id": string }; Returns: number },
       "admin_cancel_order": { Args: { "p_order_id": string,"p_reason": string,"p_restock": boolean }; Returns: string },
-      "admin_customers": { Args: { "p_filter"?: string,"p_limit": number,"p_offset": number,"p_search": string,"p_sort"?: string,"p_tag"?: string }; Returns: { "created_at": string,"email": string,"full_name": string | null,"is_registered": boolean,"last_order_at": string | null,"marketing_consent": boolean,"orders_count": number,"paid_orders": number,"phone": string | null,"tags": string[],"total_count": number,"total_spent_paise": number,"user_id": string | null }[] },
+      "admin_customers": { Args: { "p_account"?: string,"p_filter"?: string,"p_limit": number,"p_offset": number,"p_search": string,"p_sort"?: string,"p_tag"?: string }; Returns: { "created_at": string,"email": string,"full_name": string | null,"is_registered": boolean,"is_subscribed": boolean,"last_order_at": string | null,"orders_count": number,"phone": string | null,"tags": string[],"total_count": number,"total_spent_paise": number,"user_id": string | null }[] },
       "attach_provider_order": { Args: { "p_amount_paise": number,"p_order_id": string,"p_provider"?: string,"p_provider_order_id": string }; Returns: undefined },
       "cancel_shipment": { Args: { "p_shipment_id": string }; Returns: undefined },
       "catalog_signals": { Args: Record<PropertyKey, never>; Returns: Json },

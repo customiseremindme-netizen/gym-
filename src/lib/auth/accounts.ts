@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
+import { joinAfterConfirming } from "@/lib/newsletter";
 import { getReadyPool } from "@/lib/db/install";
 import { withTransaction } from "@/lib/db/pool";
 import { toSqlDateTime } from "@/lib/db/values";
@@ -259,8 +260,8 @@ export async function confirmEmail(userId: string): Promise<void> {
   const pool = await getReadyPool();
   // First proof of the email address: a mobile number linked before then was
   // added by whoever started the account, who may not own the address — remove it.
-  await pool.query("UPDATE auth_users SET phone = NULL, phone_verified_at = NULL WHERE id = ? AND email_confirmed_at IS NULL", [userId]);
-  await pool.query("UPDATE auth_users SET email_confirmed_at = COALESCE(email_confirmed_at, ?) WHERE id = ?", [now(), userId]);
+  const [first] = await pool.query<ResultSetHeader>("UPDATE auth_users SET email_confirmed_at = ?, phone = NULL, phone_verified_at = NULL WHERE id = ? AND email_confirmed_at IS NULL", [now(), userId]);
+  if (first.affectedRows) await joinAfterConfirming(userId);
 }
 
 export async function setPassword(userId: string, password: string): Promise<void> {

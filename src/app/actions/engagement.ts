@@ -1,18 +1,18 @@
 "use server";
 
 import { z } from "zod";
-import { getServiceDb } from "@/lib/db/client";
+import { getServiceDb, isDatabaseConfigured } from "@/lib/db/client";
 import { getSessionUser } from "@/lib/auth/session";
 import { attachReviewMedia } from "@/lib/reviews/media";
 import { getAllSettings } from "@/lib/settings";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getClientIp } from "@/lib/security/request";
-import { randomToken } from "@/lib/security/tokens";
 import { emailSchema, nameSchema, phoneSchema, toFieldErrors, type FieldErrors } from "@/lib/validation/common";
 import { sendEmail } from "@/lib/email/send";
 import { emailBrand, lines, paragraph, renderEmail } from "@/lib/email/templates";
 import { getRequestSiteUrl } from "@/lib/site-url";
 import { logError } from "@/lib/monitoring";
+import { joinNewsletter, leaveNewsletter } from "@/lib/newsletter";
 
 export type FormAnswer = { ok: boolean; message: string | null; errors?: FieldErrors };
 
@@ -34,22 +34,11 @@ export async function subscribeNewsletterAction(formData: FormData): Promise<For
   const done = { ok: true, message: "You're on the list. Every email has a link to unsubscribe." };
   if (isRobot(formData)) return done;
   if (!(await checkRateLimit("newsletter", await getClientIp()))) return { ok: false, message: "That was a lot of attempts. Please try again later." };
-  const db = getServiceDb();
-  const settings = await getAllSettings();
-  if (!db || !settings.newsletter.enabled) return { ok: false, message: "Sign-ups are closed at the moment." };
-
-  const { data: existing } = await db.from("subscribers").select("id, status").eq("email", parsed.data.email).maybeSingle();
-  if (existing?.status === "subscribed") return done;
-  const record = {
-    email: parsed.data.email,
-    status: "subscribed",
-    consent_text: settings.newsletter.consent_text,
-    consent_at: new Date().toISOString(),
-    source: parsed.data.source,
-    unsubscribed_at: null,
-  };
-  const { error } = existing ? await db.from("subscribers").update(record).eq("id", existing.id) : await db.from("subscribers").insert({ ...record, unsubscribe_token: randomToken(24) });
-  if (error) {
+  const { newsletter } = await getAllSettings();
+  if (!isDatabaseConfigured() || !newsletter.enabled) return { ok: false, message: "Sign-ups are closed at the moment." };
+  try {
+    await joinNewsletter(parsed.data.email, parsed.data.source, newsletter.consent_text);
+  } catch (error) {
     logError("newsletter.subscribe", error);
     return { ok: false, message: "We couldn't sign you up. Please try again." };
   }
@@ -60,10 +49,13 @@ export async function unsubscribeAction(formData: FormData): Promise<FormAnswer>
   const token = text(formData, "token");
   const bad = { ok: false, message: "This link isn't valid any more. Write to us and we'll take you off the list." };
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return bad;
-  const db = getServiceDb();
-  if (!db) return { ok: false, message: "Please try again later." };
-  const { data, error } = await db.from("subscribers").update({ status: "unsubscribed", unsubscribed_at: new Date().toISOString() }).eq("unsubscribe_token", token).select("id").maybeSingle();
-  if (error || !data) return bad;
+  if (!isDatabaseConfigured()) return { ok: false, message: "Please try again later." };
+  try {
+    if (!(await leaveNewsletter({ token }))) return bad;
+  } catch (error) {
+    logError("newsletter.unsubscribe", error);
+    return { ok: false, message: "Please try again later." };
+  }
   return { ok: true, message: "You're off the list. We won't send you any more news." };
 }
 

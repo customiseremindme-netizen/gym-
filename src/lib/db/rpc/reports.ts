@@ -227,20 +227,23 @@ export async function report_stock_value(ctx: DbContext, _args: Record<string, u
 
 const CUSTOMER_SORTS = {
   recent: "f.last_order_at IS NULL, f.last_order_at DESC, f.created_at DESC",
+  "recent-old": "f.last_order_at IS NULL, f.last_order_at, f.created_at",
   spent: "f.spent DESC, f.last_order_at DESC",
-  orders: "f.paid_orders DESC, f.spent DESC",
+  "spent-low": "f.spent, f.last_order_at DESC",
+  orders: "f.orders_count DESC, f.spent DESC",
+  "orders-low": "f.orders_count, f.spent",
   newest: "f.created_at DESC",
-  name: "f.full_name IS NULL, f.full_name ASC",
+  name: "f.full_name IS NULL, f.full_name",
+  "name-za": "f.full_name IS NULL, f.full_name DESC",
 } as const;
 
 const CUSTOMER_FILTERS = {
   all: "1 = 1",
-  buyers: "f.paid_orders > 0",
-  repeat: "f.paid_orders > 1",
-  no_orders: "f.paid_orders = 0",
+  repeat: "f.orders_count > 1",
+  no_orders: "f.orders_count = 0",
   registered: "f.is_registered = 1",
   guests: "f.is_registered = 0",
-  subscribed: "f.marketing_consent = 1",
+  subscribed: "f.is_subscribed = 1",
   abandoned: "f.open_basket = 1",
 } as const;
 
@@ -290,68 +293,66 @@ export async function report_customer_mix(ctx: DbContext, args: Record<string, u
   return rows.map((r) => ({ kind: String(r.kind), orders: Number(r.orders), customers: Number(r.customers), revenue_paise: Number(r.revenue_paise) }));
 }
 
-/** Customers: registered accounts and guest checkouts, with spend totals. */
+/** Customers: registered accounts and guest checkouts, known by their email address, with what they bought. */
 export async function admin_customers(ctx: DbContext, args: Record<string, unknown>, pool: Pool) {
   requirePerm(ctx, "customers.read");
   const search = String(args.p_search ?? "").trim();
-  const like = `%${search}%`;
+  const like = `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const digits = search.replace(/\D/g, "");
   const tag = String(args.p_tag ?? "").trim();
-  const limit = Math.max(1, Math.min(int(args.p_limit) ?? 50, 200));
+  const limit = Math.max(1, Math.min(int(args.p_limit) ?? 50, 1000));
   const offset = Math.max(0, int(args.p_offset) ?? 0);
   // Only fixed, known SQL fragments are used for sorting and filtering.
   const sort = Object.hasOwn(CUSTOMER_SORTS, String(args.p_sort)) ? (String(args.p_sort) as keyof typeof CUSTOMER_SORTS) : "recent";
-  const filter = Object.hasOwn(CUSTOMER_FILTERS, String(args.p_filter)) ? (String(args.p_filter) as keyof typeof CUSTOMER_FILTERS) : "all";
+  const pickFilter = (value: unknown) => CUSTOMER_FILTERS[Object.hasOwn(CUSTOMER_FILTERS, String(value)) ? (String(value) as keyof typeof CUSTOMER_FILTERS) : "all"];
   const rows = await all(
     pool,
     `WITH guests AS (
-       SELECT LOWER(o.email) AS email, o.customer_name AS full_name, o.phone, o.created_at, o.marketing_consent,
+       SELECT LOWER(o.email) AS email, o.customer_name AS full_name, o.phone,
+              MIN(o.created_at) OVER (PARTITION BY LOWER(o.email)) AS created_at,
               ROW_NUMBER() OVER (PARTITION BY LOWER(o.email) ORDER BY o.created_at DESC) AS rn
          FROM orders o
         WHERE NOT EXISTS (SELECT 1 FROM profiles p2 WHERE LOWER(p2.email) = LOWER(o.email))
      ),
      people AS (
-       SELECT LOWER(p.email) AS email, p.full_name, p.phone, p.id AS user_id, 1 AS is_registered, p.created_at, p.marketing_consent
+       SELECT LOWER(p.email) AS email, p.full_name, p.phone, p.id AS user_id, 1 AS is_registered, p.created_at
          FROM profiles p WHERE p.email IS NOT NULL
        UNION ALL
-       SELECT email, full_name, phone, NULL, 0, created_at, marketing_consent FROM guests WHERE rn = 1
+       SELECT email, full_name, phone, NULL, 0, created_at FROM guests WHERE rn = 1
      ),
      stats AS (
-       SELECT LOWER(o.email) AS email,
-              SUM(o.status IN ('placed', 'cancelled')) AS orders_count,
-              SUM(o.payment_status IN ${PAID}) AS paid_orders,
-              COALESCE(SUM(IF(o.payment_status IN ${PAID}, o.total_paise - o.refunded_paise, 0)), 0) AS spent,
-              MAX(o.created_at) AS last_order_at
-         FROM orders o GROUP BY LOWER(o.email)
+       SELECT LOWER(o.email) AS email, COUNT(*) AS orders_count, SUM(o.total_paise - o.refunded_paise) AS spent, MAX(o.placed_at) AS last_order_at
+         FROM orders o WHERE ${SOLD} GROUP BY LOWER(o.email)
      ),
      filtered AS (
-       SELECT pe.email, pe.full_name, pe.phone, pe.user_id, pe.is_registered, pe.created_at, pe.marketing_consent,
-              COALESCE(s.orders_count, 0) AS orders_count, COALESCE(s.paid_orders, 0) AS paid_orders,
-              COALESCE(s.spent, 0) AS spent, s.last_order_at, m.tags,
+       SELECT pe.email, pe.full_name, pe.phone, pe.user_id, pe.is_registered, pe.created_at,
+              COALESCE(s.orders_count, 0) AS orders_count, COALESCE(s.spent, 0) AS spent, s.last_order_at, m.tags,
+              EXISTS (SELECT 1 FROM subscribers n WHERE n.email = pe.email AND n.status = 'subscribed') AS is_subscribed,
               EXISTS (SELECT 1 FROM carts c JOIN cart_items ci ON ci.cart_id = c.id
                        WHERE c.status = 'active' AND c.stage = 'checkout' AND (LOWER(c.email) = pe.email OR (pe.user_id IS NOT NULL AND c.user_id = pe.user_id))) AS open_basket
          FROM people pe LEFT JOIN stats s ON s.email = pe.email LEFT JOIN customers_meta m ON m.email = pe.email
-        WHERE (? = '' OR pe.email LIKE ? OR pe.full_name LIKE ? OR pe.phone LIKE ?)
+        WHERE (? = '' OR pe.email LIKE ? OR pe.full_name LIKE ? OR (? <> '' AND pe.phone LIKE ?))
           AND (? = '' OR JSON_CONTAINS(COALESCE(m.tags, '[]'), JSON_QUOTE(?)))
      )
      SELECT f.*, COUNT(*) OVER () AS total_count
        FROM filtered f
-      WHERE ${CUSTOMER_FILTERS[filter]}
-      ORDER BY ${CUSTOMER_SORTS[sort]}
+      WHERE ${pickFilter(args.p_filter)} AND ${pickFilter(args.p_account)}
+      ORDER BY ${CUSTOMER_SORTS[sort]}, f.email
       LIMIT ? OFFSET ?`,
-    [search, like, like, like, tag, tag, limit, offset],
+    // Phone numbers are stored as ten digits: "+91 98765" finds them too.
+    [search, like, like, digits.length >= 4 ? digits : "", `%${digits.replace(/^91(?=\d{10}$)/, "")}%`, tag, tag, limit, offset],
   );
   return rows.map((r) => ({
-    email: r.email,
-    full_name: r.full_name ?? null,
-    phone: r.phone ?? null,
-    user_id: r.user_id ?? null,
+    email: String(r.email),
+    full_name: r.full_name === null ? null : String(r.full_name),
+    phone: r.phone === null ? null : String(r.phone),
+    user_id: r.user_id === null ? null : String(r.user_id),
     is_registered: Number(r.is_registered) === 1,
+    is_subscribed: Number(r.is_subscribed) === 1,
     orders_count: Number(r.orders_count),
-    paid_orders: Number(r.paid_orders),
     total_spent_paise: Number(r.spent),
     last_order_at: fromSqlDateTime(r.last_order_at),
-    created_at: fromSqlDateTime(r.created_at),
-    marketing_consent: Number(r.marketing_consent) === 1,
+    created_at: fromSqlDateTime(r.created_at)!,
     tags: (fromDb(TABLES.customers_meta!.columns.tags!, r.tags) as string[] | null) ?? [],
     total_count: Number(r.total_count),
   }));

@@ -29,6 +29,7 @@ import { sendEmail } from "@/lib/email/send";
 import { emailBrand, paragraph, renderEmail } from "@/lib/email/templates";
 import { getEmailEnv } from "@/lib/env";
 import { logError } from "@/lib/monitoring";
+import { joinAfterConfirming } from "@/lib/newsletter";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getClientIp } from "@/lib/security/request";
 import { getAllSettings } from "@/lib/settings";
@@ -146,6 +147,7 @@ export async function registerAction(data: FormData): Promise<FormAnswer> {
       const sent = await sendAccountLink({ userId, email: account.email, name: account.fullName, purpose: "verify_email", next });
       return sent ? { ok: true, message: LINK_SENT } : { ok: false, message: "Your account is made, but our email didn't go out. Try to sign in later and we'll send a new link." };
     }
+    await joinAfterConfirming(userId);
     target = await enter(userId, next);
   } catch (error) {
     logError("auth.signup", error);

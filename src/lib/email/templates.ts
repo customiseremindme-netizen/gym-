@@ -51,7 +51,7 @@ const LINE = "#E1E5E2";
 
 export function paragraph(text: string, options: { strong?: boolean; muted?: boolean } = {}): EmailBlock {
   return {
-    html: `<p style="margin:0 0 16px;font-size:${options.muted ? 13 : 15}px;line-height:1.6;color:${options.muted ? MUTED : "#1B241F"};${options.strong ? "font-weight:bold;" : ""}">${escapeHtml(text)}</p>`,
+    html: `<p style="margin:0 0 16px;font-size:${options.muted ? 13 : 15}px;line-height:1.6;color:${options.muted ? MUTED : "#1B241F"};${options.strong ? "font-weight:bold;" : ""}">${escapeHtml(text).replace(/\r?\n/g, "<br>")}</p>`,
     text,
   };
 }

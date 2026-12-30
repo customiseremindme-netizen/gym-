@@ -3,6 +3,7 @@ import type { Permission } from "@/lib/auth/permissions";
 import { getReadyPool } from "@/lib/db/install";
 import { all, one } from "@/lib/db/rpc/helpers";
 import { logError } from "@/lib/monitoring";
+import { hasEmail } from "@/lib/orders/contact";
 import { pluralize } from "@/lib/utils";
 
 export type AdminAlert = { id: string; text: string; hint: string; href: string; tone: "bad" | "wait" | "plain" };
@@ -116,7 +117,7 @@ export async function searchAdmin(text: string, can: ReadonlySet<Permission>): P
     );
     push(
       "Customers",
-      rows.map((r) => ({ label: String(r.name ?? r.email), hint: String(r.email), href: `/admin/customers/${encodeURIComponent(String(r.email))}` })),
+      rows.map((r) => ({ label: String(r.name || r.email), hint: hasEmail(String(r.email)) ? String(r.email) : String(r.phone ?? ""), href: `/admin/customers/${encodeURIComponent(String(r.email))}` })),
     );
   }
   if (can.has("marketing.write")) {

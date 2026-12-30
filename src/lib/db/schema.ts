@@ -1107,10 +1107,15 @@ export const TABLES: Record<string, Table> = {
       subject: str(160, { nullable: true }),
       message: text(),
       status: str(20, { default: "new" }),
+      /** What staff answered from the admin, and when. */
+      reply: text({ nullable: true }),
+      replied_at: ts(),
+      replied_by: userRef(),
       created_at: createdAt(),
       updated_at: updatedAt(),
     },
     primaryKey: ["id"],
+    indexes: [["status", "created_at"], ["email"]],
   },
 
   // Wholesale / bulk (B2B) enquiries from the /wholesale page

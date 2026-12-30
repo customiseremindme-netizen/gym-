@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/session";
 import { getUserDb } from "@/lib/db/client";
 import { logError } from "@/lib/monitoring";
+import { joinNewsletter, leaveNewsletter } from "@/lib/newsletter";
 import { addressFields, checkPincodeState, nameSchema, phoneSchema, toFieldErrors } from "@/lib/validation/common";
 import type { FormAnswer } from "./engagement";
 
@@ -26,6 +27,15 @@ export async function updateProfileAction(data: FormData): Promise<FormAnswer> {
   if (error) {
     logError("account.profile", error);
     return { ok: false, message: "We couldn't save that. Please try again." };
+  }
+  if (s.user.email) {
+    try {
+      if (parsed.data.marketing_consent) await joinNewsletter(s.user.email, "account");
+      else await leaveNewsletter({ email: s.user.email });
+    } catch (e) {
+      logError("account.newsletter", e);
+      return { ok: false, message: "Your details are saved, but not your choice about news. Please try again." };
+    }
   }
   revalidatePath("/account", "layout");
   return { ok: true, message: "Saved." };
