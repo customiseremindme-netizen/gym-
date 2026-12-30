@@ -49,7 +49,7 @@ const toPicture = (row: Parameters<typeof decode>[1]): Picture => {
 export async function loadPictures({ q = "", limit = 60, offset = 0, withBuiltIn = true }: { q?: string; limit?: number; offset?: number; withBuiltIn?: boolean }): Promise<{ pictures: Picture[]; total: number }> {
   const pool = await getReadyPool();
   const text = like(q.trim());
-  const where = q.trim() ? "WHERE file_name LIKE ? OR alt LIKE ?" : "";
+  const where = `WHERE mime_type LIKE 'image/%'${q.trim() ? " AND (file_name LIKE ? OR alt LIKE ?)" : ""}`;
   const values = q.trim() ? [text, text] : [];
   const [rows, count] = await Promise.all([
     all(pool, `${SELECT} ${where} ORDER BY created_at DESC, id LIMIT ? OFFSET ?`, [...values, limit, offset]),

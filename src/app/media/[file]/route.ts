@@ -5,10 +5,10 @@ import { logError } from "@/lib/monitoring";
 
 export const dynamic = "force-dynamic";
 
-const FILE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(webp|svg)$/i;
+const FILE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(webp|svg|pdf)$/i;
 
 /**
- * Serves images uploaded in the admin (stored in the database).
+ * Serves pictures and reports uploaded in the admin (stored in the database).
  * Every upload gets a new address, so browsers may cache them forever.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ file: string }> }) {
@@ -19,7 +19,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ file
   if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: { etag } });
   try {
     const pool = await getReadyPool();
-    const [rows] = await pool.query<RowDataPacket[]>("SELECT mime_type, data FROM media_assets WHERE id = ?", [match[1].toLowerCase()]);
+    const [rows] = await pool.query<RowDataPacket[]>("SELECT mime_type, file_name, data FROM media_assets WHERE id = ?", [match[1].toLowerCase()]);
     const row = rows[0];
     if (!row?.data) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
     const body = row.data as Buffer;
@@ -30,6 +30,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ file
       etag,
       "x-content-type-options": "nosniff",
     };
+    if (row.mime_type === "application/pdf") headers["content-disposition"] = `inline; filename*=UTF-8''${encodeURIComponent(String(row.file_name ?? "report.pdf")).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
     // Uploaded SVGs are checked for scripts already; this blocks them again if one slipped through.
     if (row.mime_type === "image/svg+xml") headers["content-security-policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
     return new Response(new Uint8Array(body), { status: 200, headers });

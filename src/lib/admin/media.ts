@@ -23,12 +23,12 @@ export type UploadedImage = {
 };
 
 /**
- * Saves the image in the database (table media_assets). It is then served
+ * Saves the file in the database (table media_assets). It is then served
  * from /media/<id>.<ext> by src/app/media/[file]/route.ts.
  */
 async function saveImage(
   data: Buffer,
-  input: { ext: "webp" | "svg"; mimeType: string; folder: string; name: string; width: number; height: number; alt: string; hasAlpha: boolean; uploadedBy: string | null },
+  input: { ext: "webp" | "svg" | "pdf"; mimeType: string; folder: string; name: string; width: number | null; height: number | null; alt: string; hasAlpha: boolean; uploadedBy: string | null },
 ): Promise<UploadedImage> {
   const id = randomUUID();
   const url = `/media/${id}.${input.ext}`;
@@ -45,7 +45,19 @@ async function saveImage(
     throw error;
   }
   if (input.ext === "webp") preparePhoto(url);
-  return { id, url, storagePath, name: input.name, width: input.width, height: input.height, mimeType: input.mimeType, sizeBytes: data.length, hasAlpha: input.hasAlpha };
+  return { id, url, storagePath, name: input.name, width: input.width ?? 0, height: input.height ?? 0, mimeType: input.mimeType, sizeBytes: data.length, hasAlpha: input.hasAlpha };
+}
+
+const cleanName = (name: string, fallback: string) => name.replace(/[\u0000-\u001f<>]/g, "").slice(-160) || fallback;
+
+/** Saves a lab report or certificate: a PDF as it is, or a photo of it. */
+export async function storeDocument(file: File, options: { folder: string; uploadedBy: string | null }): Promise<UploadedImage> {
+  if (!(file instanceof File) || file.size === 0) throw new UserFacingError("Please choose a file.");
+  if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) return processAndStoreImage(file, options.folder, { uploadedBy: options.uploadedBy });
+  if (file.size > MAX_BYTES) throw new UserFacingError("This PDF is too large. Please use one under 4 MB.");
+  const data = Buffer.from(await file.arrayBuffer());
+  if (data.subarray(0, 5).toString("latin1") !== "%PDF-") throw new UserFacingError("This file is not a PDF.");
+  return saveImage(data, { ext: "pdf", mimeType: "application/pdf", folder: options.folder, name: cleanName(file.name, "report.pdf"), width: null, height: null, alt: "", hasAlpha: false, uploadedBy: options.uploadedBy });
 }
 
 function looksLikeSafeSvg(text: string) {
@@ -71,7 +83,7 @@ export async function processAndStoreImage(
   if (file.size > MAX_BYTES) throw new UserFacingError("This image is too large. Please use an image under 4 MB.");
   const buffer = Buffer.from(await file.arrayBuffer());
   const safeFolder = folder.replace(/[^a-z0-9/-]/gi, "").slice(0, 40) || "uploads";
-  const name = file.name.replace(/[\u0000-\u001f<>]/g, "").slice(-160) || "picture";
+  const name = cleanName(file.name, "picture");
   const saveAs = { folder: safeFolder, name, alt: (options.alt ?? "").slice(0, 200), uploadedBy: options.uploadedBy ?? null };
 
   if (file.type === "image/svg+xml" || file.name.toLowerCase().endsWith(".svg")) {

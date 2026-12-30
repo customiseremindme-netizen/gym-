@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { check, runAdminAction, UserFacingError, type ActionResult } from "@/lib/admin/action";
 import type { Picture } from "@/lib/admin/file-types";
-import { processAndStoreImage } from "@/lib/admin/media";
+import { processAndStoreImage, storeDocument } from "@/lib/admin/media";
 import { getMediaUsage, getUsageFor } from "@/lib/admin/media-usage";
 import { logAdminAction } from "@/lib/audit";
 import { revalidateStorefront } from "@/lib/cache";
@@ -37,6 +37,15 @@ export async function uploadPictureAction(form: FormData): Promise<ActionResult<
         builtIn: false,
       },
     };
+  });
+}
+
+/** Saves a lab report or certificate (PDF or photo) and gives back its address. */
+export async function uploadDocumentAction(form: FormData): Promise<ActionResult<{ url: string; name: string }>> {
+  return runAdminAction(["media.write", "products.write", "inventory.write"], async ({ user }) => {
+    const saved = await storeDocument(form.get("file") as File, { folder: "reports", uploadedBy: user.id });
+    await logAdminAction({ action: "media.upload", entityType: "media", entityId: saved.id, summary: `Uploaded the document ${saved.name}` });
+    return { ok: true, message: null, data: { url: saved.url, name: saved.name } };
   });
 }
 

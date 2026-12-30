@@ -99,7 +99,7 @@ export function Card({
   return (
     <section id={id} className={cn("min-w-0 rounded-xl bg-white shadow-ad-card", id && "scroll-mt-20", className)}>
       {title || actions ? (
-        <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3.5", flush && "pb-3")}>
+        <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3.5", flush && "pb-3", !children && "pb-4")}>
           <div className="min-w-0 flex-1">
             <h2 className="text-sm/5 font-semibold">{title}</h2>
             {hint ? <p className="mt-0.5 text-ad-sub">{hint}</p> : null}
