@@ -184,7 +184,8 @@ export const RULES: Record<string, TableRules> = {
     delete: (ctx, a) => own(ctx, a),
   },
   cms_sections: managedBy("content.write", (_ctx, a) => c(`${a}.state = 'published' AND ${a}.is_visible = 1`)),
-  cms_pages: managedBy("content.write", (_ctx, a) => c(`${a}.state = 'published'`)),
+  // A page with a later date waits for its day.
+  cms_pages: managedBy("content.write", (_ctx, a) => c(`${a}.state = 'published' AND (${a}.published_at IS NULL OR ${a}.published_at <= UTC_TIMESTAMP(3))`)),
   faqs: managedBy("content.write", (_ctx, a) => c(`${a}.is_published = 1`)),
   redirects: managedBy("content.write"),
   media_assets: managedBy("media.write", undefined, ["products.write"]),

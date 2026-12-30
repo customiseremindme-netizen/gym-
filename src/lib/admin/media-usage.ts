@@ -18,8 +18,10 @@ type Source = { label: (row: RowDataPacket) => string; sql: string };
 const SOURCES: Source[] = [
   { sql: "SELECT pi.url AS text, p.title AS name FROM product_images pi LEFT JOIN products p ON p.id = pi.product_id", label: (r) => `Product photo: ${r.name ?? "a product"}` },
   { sql: "SELECT CONCAT_WS(' ', og_image_url, description_md) AS text, title AS name FROM products", label: (r) => `Product: ${r.name}` },
+  { sql: "SELECT CONCAT_WS(' ', CAST(claims AS CHAR), CAST(certifications AS CHAR)) AS text, title AS name FROM products", label: (r) => `Proof for ${r.name}` },
+  { sql: "SELECT answer_md AS text, question AS name FROM faqs", label: (r) => `Question: ${r.name}` },
   { sql: "SELECT CONCAT_WS(' ', image_url, description) AS text, name FROM categories", label: (r) => `Category: ${r.name}` },
-  { sql: "SELECT CAST(content AS CHAR) AS text, type AS name, state FROM cms_sections", label: (r) => `Homepage section (${r.state === "draft" ? "draft" : "live"}): ${r.name}` },
+  { sql: "SELECT CAST(content AS CHAR) AS text, type AS name, state FROM cms_sections", label: (r) => `Homepage${r.state === "draft" ? " (draft)" : ""}: ${String(r.name).replace(/_/g, " ")}` },
   { sql: "SELECT CONCAT_WS(' ', cover_image_url, body_md) AS text, title AS name, state FROM cms_pages", label: (r) => `Page${r.state === "draft" ? " (draft)" : ""}: ${r.name}` },
   { sql: "SELECT CONCAT_WS(' ', image_url, description_md) AS text, title AS name FROM collections", label: (r) => `Collection: ${r.name}` },
   { sql: "SELECT report_url AS text, batch_code AS name FROM stock_batches WHERE report_url IS NOT NULL", label: (r) => `Lab report for batch ${r.name}` },

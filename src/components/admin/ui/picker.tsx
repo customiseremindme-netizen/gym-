@@ -77,7 +77,7 @@ function PickBody({ kind, open, onClose, chosen = [], onChoose, hide = [], title
   const { items, busy, failed } = usePickSearch(kind, q);
   const shown = items.filter((i) => !hide.includes(i.id));
   const has = (id: string) => picked.some((p) => p.id === id);
-  const toggle = (list: PickItem[], on: boolean) => setPicked((now) => (on ? [...now, ...list.filter((i) => !now.some((n) => n.id === i.id))].slice(0, max) : now.filter((n) => !list.some((i) => i.id === n.id))));
+  const toggle = (list: PickItem[], on: boolean) => setPicked((now) => (on && max === 1 ? list.slice(0, 1) : on ? [...now, ...list.filter((i) => !now.some((n) => n.id === i.id))].slice(0, max) : now.filter((n) => !list.some((i) => i.id === n.id))));
 
   const groups = new Map<string, PickItem[]>();
   if (kind === "variants") for (const i of shown) groups.set(i.group!.id, [...(groups.get(i.group!.id) ?? []), i]);

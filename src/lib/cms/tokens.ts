@@ -17,11 +17,13 @@ export const STORE_TOKENS = {
   hold_time: "How long an unpaid order is held",
 } as const;
 
-export function fillStoreTokens(text: string, settings: Pick<PublicSettings, "store" | "returns" | "checkout">): string {
-  if (!text.includes("{{")) return text;
-  const { store, returns, checkout } = settings;
+export type StoreToken = keyof typeof STORE_TOKENS;
+type Filling = Pick<PublicSettings, "store" | "returns" | "checkout">;
+
+/** What each word stands for at the moment. */
+export function storeTokenValues({ store, returns, checkout }: Filling): Record<StoreToken, string> {
   const address = [...store.address_lines, [store.city, store.state, store.pincode].filter(Boolean).join(" ")].filter(Boolean).join(", ");
-  const values: Record<keyof typeof STORE_TOKENS, string> = {
+  return {
     store_name: store.name,
     legal_name: store.legal_name || store.name,
     store_email: store.email || "the email on our contact page",
@@ -31,5 +33,10 @@ export function fillStoreTokens(text: string, settings: Pick<PublicSettings, "st
     fresh_window: returns.fresh_window_days === 1 ? "24 hours" : pluralize(returns.fresh_window_days, "day"),
     hold_time: pluralize(checkout.reservation_minutes, "minute"),
   };
-  return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (whole, key: string) => values[key as keyof typeof values] ?? whole);
+}
+
+export const fillTokens = (text: string, values: Record<StoreToken, string>) => text.replace(/\{\{\s*(\w+)\s*\}\}/g, (whole, key: string) => values[key as StoreToken] ?? whole);
+
+export function fillStoreTokens(text: string, settings: Filling): string {
+  return text.includes("{{") ? fillTokens(text, storeTokenValues(settings)) : text;
 }

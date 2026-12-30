@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Plus, X } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
@@ -50,6 +50,8 @@ export function RowList<T>({
   extra,
   heads,
   grid,
+  movable,
+  error,
 }: {
   label: string;
   hint?: ReactNode;
@@ -65,16 +67,29 @@ export function RowList<T>({
   heads?: string[];
   /** Column widths (a Tailwind class like "sm:grid-cols-[1fr_6rem]"). */
   grid: string;
+  /** The order matters: rows can be moved up and down. */
+  movable?: boolean;
+  error?: string;
 }) {
   const id = useId();
+  const swap = (i: number, n: number) => {
+    const next = [...rows];
+    [next[i], next[n]] = [next[n]!, next[i]!];
+    onChange(next);
+  };
   return (
     <div role="group" aria-labelledby={id} className="min-w-0">
       <p id={id} className="font-medium">
         {label}
       </p>
       {hint ? <p className="mt-0.5 text-ad-sub">{hint}</p> : null}
+      {error ? (
+        <p role="alert" className="mt-0.5 text-ad-bad-ink">
+          {error}
+        </p>
+      ) : null}
       {rows.length ? (
-        <div className="mt-2 grid gap-2">
+        <div className={cn("mt-2 grid gap-2", movable && "max-sm:gap-4")}>
           {heads ? (
             <div aria-hidden className={cn("mr-9 hidden gap-2 text-xs text-ad-sub sm:grid", grid)}>
               {heads.map((h) => (
@@ -85,6 +100,16 @@ export function RowList<T>({
           {rows.map((row, i) => (
             <div key={i} className="flex items-start gap-1">
               <div className={cn("grid min-w-0 flex-1 gap-2", grid)}>{children(row, (patch) => onChange(rows.map((r, n) => (n === i ? { ...r, ...patch } : r))), i)}</div>
+              {movable ? (
+                <span className="flex flex-col sm:flex-row">
+                  <IconButton label={`Move line ${i + 1} up`} disabled={i === 0} onClick={() => swap(i, i - 1)} className="mt-0.5">
+                    <ArrowUp aria-hidden className="size-4" />
+                  </IconButton>
+                  <IconButton label={`Move line ${i + 1} down`} disabled={i === rows.length - 1} onClick={() => swap(i, i + 1)} className="mt-0.5 max-sm:hidden">
+                    <ArrowDown aria-hidden className="size-4" />
+                  </IconButton>
+                </span>
+              ) : null}
               <IconButton label={removeLabel(row, i)} onClick={() => onChange(rows.filter((_, n) => n !== i))} className="mt-0.5">
                 <X aria-hidden className="size-4" />
               </IconButton>

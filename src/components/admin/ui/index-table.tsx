@@ -24,6 +24,7 @@ export type Row = {
   /** Read aloud for the tick box. */
   label: string;
   href?: string;
+  /** The first one becomes the link to the row, so it can't hold links or buttons of its own. */
   cells: Record<string, ReactNode>;
   /** What phones show instead of the table row. */
   small?: ReactNode;
@@ -158,7 +159,13 @@ export function IndexTable({ columns, rows, bulk = [], label }: { columns: Colum
                   ) : null}
                   {columns.map((c, i) => (
                     <td key={c.key} className={cn("px-2 py-2 align-middle", i === 0 && !bulk.length && "pl-4", i === columns.length - 1 && "pr-4", c.align === "right" && "text-right tabular-nums", c.align === "center" && "text-center", c.className)}>
-                      {r.cells[c.key]}
+                      {i === 0 && r.href ? (
+                        <Link href={r.href} className="block w-fit max-w-full rounded outline-offset-4">
+                          {r.cells[c.key]}
+                        </Link>
+                      ) : (
+                        r.cells[c.key]
+                      )}
                     </td>
                   ))}
                 </tr>

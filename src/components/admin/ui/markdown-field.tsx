@@ -43,6 +43,7 @@ export function MarkdownField({
   pictures,
   placeholder,
   className,
+  fill,
 }: {
   label: string;
   labelHidden?: boolean;
@@ -55,6 +56,8 @@ export function MarkdownField({
   pictures?: string;
   placeholder?: string;
   className?: string;
+  /** Fills in words like {{store_name}} for the preview. */
+  fill?: (text: string) => string;
 }) {
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -116,7 +119,7 @@ export function MarkdownField({
           </div>
           {preview ? (
             <div className="min-h-24 overflow-x-auto px-4 py-3 font-sans text-base" style={{ minHeight: `${rows * 1.25 + 1}rem` }}>
-              {value.trim() ? <Markdown text={value} /> : <p className="text-ad-sub">Nothing written yet.</p>}
+              {value.trim() ? <Markdown text={fill ? fill(value) : value} /> : <p className="text-ad-sub">Nothing written yet.</p>}
             </div>
           ) : (
             <textarea

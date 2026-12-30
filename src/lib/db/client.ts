@@ -59,13 +59,14 @@ export function isDatabaseConfigured(): boolean {
   return getDbConfig() !== null;
 }
 
-const globalForClients = globalThis as unknown as { __shopServiceDb?: Db; __shopPublicDb?: Db };
+// Light wrappers around the shared connection pool, so each copy of this module can have its own.
+let serviceDb: Db | undefined;
+let publicDb: Db | undefined;
 
 /** Trusted server code only (checks permissions itself). Null until the database is configured. */
 export function getServiceDb(): Db | null {
   if (!isDatabaseConfigured()) return null;
-  globalForClients.__shopServiceDb ??= createDb(() => SERVICE);
-  return globalForClients.__shopServiceDb;
+  return (serviceDb ??= createDb(() => SERVICE));
 }
 
 export function requireServiceDb(): Db {
@@ -77,8 +78,7 @@ export function requireServiceDb(): Db {
 /** Public, signed-out view of the data (safe for any page). */
 export function getPublicDb(): Db | null {
   if (!isDatabaseConfigured()) return null;
-  globalForClients.__shopPublicDb ??= createDb(() => ANON);
-  return globalForClients.__shopPublicDb;
+  return (publicDb ??= createDb(() => ANON));
 }
 
 /** Acts as the signed-in user (or as a visitor when nobody is signed in). Cached per request. */

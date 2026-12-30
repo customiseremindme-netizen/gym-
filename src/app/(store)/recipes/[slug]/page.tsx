@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { minutesLabel, parseRecipe } from "@/lib/cms/recipes";
+import { fillStoreTokens } from "@/lib/cms/tokens";
 import { getCatalogItems } from "@/lib/data/catalog";
 import { getCmsPage, listCmsPages } from "@/lib/data/content";
 import { lookFor } from "@/lib/design/tones";
@@ -102,7 +103,7 @@ export default async function RecipePage({ params }: Props) {
               <strong className="font-semibold text-ink">Good to know.</strong> {recipe.tip}
             </p>
           ) : null}
-          {page.body_md.trim() ? <Markdown text={page.body_md} className="mt-9 max-w-prose" /> : null}
+          {page.body_md.trim() ? <Markdown text={fillStoreTokens(page.body_md, settings)} className="mt-9 max-w-prose" /> : null}
         </div>
       </div>
       {more.length ? (

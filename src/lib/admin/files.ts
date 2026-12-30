@@ -5,7 +5,8 @@ import { getReadyPool } from "@/lib/db/install";
 import { all, decode, one } from "@/lib/db/rpc/helpers";
 import type { Tables } from "@/lib/db/database.types";
 import type { Picture } from "./file-types";
-import { like } from "./params";
+import { getMediaUsage, type MediaUsage } from "./media-usage";
+import { like, oneOf, pageOf, param, type SearchParams } from "./params";
 
 /** The pictures delivered with the shop (public/demo). */
 let builtIn: Promise<Picture[]> | null = null;
@@ -65,8 +66,46 @@ export async function loadPictures({ q = "", limit = 60, offset = 0, withBuiltIn
   return { pictures, total: uploaded + own.length };
 }
 
-export async function loadPicture(id: string): Promise<Picture | null> {
+/** A file on the Files page: a picture or a PDF, and where it is used. */
+export type FileRow = Picture & { isDocument: boolean; usedIn: string[] };
+
+const toFile = (row: Parameters<typeof toPicture>[0], usage: MediaUsage): FileRow => {
+  const p = toPicture(row);
+  return { ...p, isDocument: !String(row!.mime_type).startsWith("image/"), usedIn: usage.get(p.url) ?? [] };
+};
+
+const FILE_SORTS: Record<string, string> = { newest: "created_at DESC, id", oldest: "created_at, id", name: "file_name, id", largest: "size_bytes DESC, id" };
+
+/** Everything that was uploaded, for the Files page. */
+export async function loadFiles(params: SearchParams) {
   const pool = await getReadyPool();
-  const row = await one(pool, `${SELECT} WHERE id = ?`, [id]);
-  return row ? toPicture(row) : null;
+  const { page, size, offset } = pageOf(params);
+  const view = param(params, "view");
+  const q = param(params, "q", 80);
+  const usage = await getMediaUsage();
+  const where = ["1 = 1"];
+  const values: unknown[] = [];
+  if (view === "pictures") where.push("mime_type LIKE 'image/%'");
+  if (view === "documents") where.push("mime_type NOT LIKE 'image/%'");
+  if (view === "undescribed") where.push("mime_type LIKE 'image/%' AND alt = ''");
+  if (view === "unused" && usage.size) {
+    where.push("url NOT IN (?)");
+    values.push([...usage.keys()]);
+  }
+  if (q) {
+    where.push("(file_name LIKE ? OR alt LIKE ?)");
+    values.push(like(q), like(q));
+  }
+  const sql = where.join(" AND ");
+  const [rows, count, sum] = await Promise.all([
+    all(pool, `${SELECT} WHERE ${sql} ORDER BY ${FILE_SORTS[oneOf(params, "sort", Object.keys(FILE_SORTS), "newest")]} LIMIT ? OFFSET ?`, [...values, size, offset]),
+    one(pool, `SELECT COUNT(*) AS n FROM media_assets WHERE ${sql}`, values),
+    one(pool, "SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS bytes FROM media_assets"),
+  ]);
+  return { rows: rows.map((r) => toFile(r, usage)), total: Number(count?.n ?? 0), any: Number(sum?.n ?? 0), bytes: Number(sum?.bytes ?? 0), page, size };
+}
+
+export async function loadFile(id: string): Promise<FileRow | null> {
+  const row = await one(await getReadyPool(), `${SELECT} WHERE id = ?`, [id]);
+  return row ? toFile(row, await getMediaUsage()) : null;
 }

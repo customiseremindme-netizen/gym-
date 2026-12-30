@@ -12,40 +12,35 @@ import { getReadyPool } from "@/lib/db/install";
 import { exec } from "@/lib/db/rpc/helpers";
 import { pluralize } from "@/lib/utils";
 
+const toPicture = (saved: Awaited<ReturnType<typeof storeDocument>>, alt = ""): Picture => ({
+  id: saved.id,
+  url: saved.url,
+  name: saved.name,
+  alt: alt.slice(0, 200),
+  width: saved.width,
+  height: saved.height,
+  bytes: saved.sizeBytes,
+  hasAlpha: saved.hasAlpha,
+  createdAt: new Date().toISOString(),
+  builtIn: false,
+});
+
 /** Saves one uploaded picture. Used by every picture field in the admin. */
 export async function uploadPictureAction(form: FormData): Promise<ActionResult<Picture>> {
   return runAdminAction(["media.write", "products.write"], async ({ user }) => {
-    const saved = await processAndStoreImage(form.get("file") as File, String(form.get("folder") ?? "uploads"), {
-      allowSvg: form.get("svg") === "1",
-      alt: String(form.get("alt") ?? ""),
-      uploadedBy: user.id,
-    });
+    const alt = String(form.get("alt") ?? "");
+    const saved = await processAndStoreImage(form.get("file") as File, String(form.get("folder") ?? "uploads"), { allowSvg: form.get("svg") === "1", alt, uploadedBy: user.id });
     await logAdminAction({ action: "media.upload", entityType: "media", entityId: saved.id, summary: `Uploaded the picture ${saved.name}` });
-    return {
-      ok: true,
-      message: null,
-      data: {
-        id: saved.id,
-        url: saved.url,
-        name: saved.name,
-        alt: String(form.get("alt") ?? "").slice(0, 200),
-        width: saved.width,
-        height: saved.height,
-        bytes: saved.sizeBytes,
-        hasAlpha: saved.hasAlpha,
-        createdAt: new Date().toISOString(),
-        builtIn: false,
-      },
-    };
+    return { ok: true, message: null, data: toPicture(saved, alt) };
   });
 }
 
 /** Saves a lab report or certificate (PDF or photo) and gives back its address. */
-export async function uploadDocumentAction(form: FormData): Promise<ActionResult<{ url: string; name: string }>> {
+export async function uploadDocumentAction(form: FormData): Promise<ActionResult<Picture>> {
   return runAdminAction(["media.write", "products.write", "inventory.write"], async ({ user }) => {
     const saved = await storeDocument(form.get("file") as File, { folder: "reports", uploadedBy: user.id });
     await logAdminAction({ action: "media.upload", entityType: "media", entityId: saved.id, summary: `Uploaded the document ${saved.name}` });
-    return { ok: true, message: null, data: { url: saved.url, name: saved.name } };
+    return { ok: true, message: null, data: toPicture(saved) };
   });
 }
 
@@ -77,15 +72,15 @@ export async function describePictureAction(id: string, alt: string): Promise<Ac
   });
 }
 
-/** Deletes pictures that nothing uses. A picture still in use stays, and we say where. */
-export async function deletePicturesAction(ids: string[]): Promise<ActionResult> {
+/** Deletes files that nothing uses. A file still in use stays, and we say where. */
+export async function deleteFilesAction(ids: string[]): Promise<ActionResult> {
   return runAdminAction("media.write", async ({ db }) => {
     const wanted = z.array(z.uuid()).min(1).max(200).parse(ids);
     const { data } = check(await db.from("media_assets").select("id, url, file_name").in("id", wanted));
     const rows = data ?? [];
     if (rows.length === 1) {
       const used = await getUsageFor(rows[0]!.url);
-      if (used.length) return { ok: false, message: `This picture is still used: ${used.slice(0, 3).join("; ")}${used.length > 3 ? " …" : ""}. Replace it there first.` };
+      if (used.length) return { ok: false, message: `This file is still used: ${used.slice(0, 3).join("; ")}${used.length > 3 ? " …" : ""}. Replace it there first.` };
     }
     const usage = await getMediaUsage();
     const free = rows.filter((m) => !usage.has(m.url));
@@ -95,7 +90,7 @@ export async function deletePicturesAction(ids: string[]): Promise<ActionResult>
         action: "media.delete",
         entityType: "media",
         entityId: free.length === 1 ? free[0]!.id : null,
-        summary: `Deleted ${pluralize(free.length, "picture")}: ${free
+        summary: `Deleted ${pluralize(free.length, "file")}: ${free
           .map((m) => m.file_name ?? m.url)
           .join(", ")
           .slice(0, 800)}`,
@@ -103,7 +98,7 @@ export async function deletePicturesAction(ids: string[]): Promise<ActionResult>
     }
     revalidatePath("/admin/content/files");
     const kept = rows.length - free.length;
-    if (!free.length) return { ok: false, message: "All of these pictures are still used." };
-    return { ok: true, message: `${pluralize(free.length, "picture")} deleted.${kept ? ` ${kept} still in use ${kept === 1 ? "was" : "were"} kept.` : ""}` };
+    if (!free.length) return { ok: false, message: rows.length ? "All of these files are still used." : "These files were deleted already." };
+    return { ok: true, message: `${pluralize(free.length, "file")} deleted.${kept ? ` ${kept} still in use ${kept === 1 ? "was" : "were"} kept.` : ""}` };
   });
 }

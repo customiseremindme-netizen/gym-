@@ -75,7 +75,7 @@ type TextProps = Base & {
   suffix?: ReactNode;
   /** Shows how many letters are used, e.g. for search result titles. */
   counter?: number;
-} & Pick<ComponentProps<"input">, "type" | "placeholder" | "maxLength" | "inputMode" | "autoComplete" | "min" | "max" | "step" | "list" | "autoFocus" | "onBlur" | "required" | "spellCheck">;
+} & Pick<ComponentProps<"input">, "type" | "placeholder" | "maxLength" | "inputMode" | "autoComplete" | "min" | "max" | "step" | "list" | "autoFocus" | "onBlur" | "onPaste" | "required" | "spellCheck">;
 
 export function TextField({ label, labelHidden, hint, error, className, action, value, onChange, prefix, suffix, counter, ...input }: TextProps) {
   const id = useId();
@@ -150,7 +150,7 @@ export function TextareaField({
   rows = 3,
   counter,
   ...input
-}: Base & { value: string; onChange: (value: string) => void; rows?: number; counter?: number } & Pick<ComponentProps<"textarea">, "placeholder" | "maxLength">) {
+}: Base & { value: string; onChange: (value: string) => void; rows?: number; counter?: number } & Pick<ComponentProps<"textarea">, "placeholder" | "maxLength" | "onPaste">) {
   const id = useId();
   return (
     <FieldShell

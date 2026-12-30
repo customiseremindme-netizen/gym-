@@ -2,7 +2,7 @@
 
 import { Check, ImagePlus, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { uploadPictureAction } from "@/app/admin/_actions/media";
+import { uploadDocumentAction, uploadPictureAction } from "@/app/admin/_actions/media";
 import { useToast } from "@/components/ui/toast";
 import type { Picture } from "@/lib/admin/file-types";
 import { ask } from "@/lib/ask";
@@ -16,28 +16,35 @@ import { SearchBox } from "./picker";
 
 const ACCEPT = "image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif";
 
-/** Sends pictures one after another, and says how far it is. */
-export function useUpload({ folder, svg, onDone }: { folder: string; svg?: boolean; onDone: (picture: Picture) => void }) {
+export const isPdf = (file: File) => file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+
+/** Sends pictures one after another, and says how far it is. `documents`: PDFs are fine too. */
+export function useUpload({ folder, svg, documents, onDone }: { folder: string; svg?: boolean; documents?: boolean; onDone?: (file: Picture) => void }) {
   const toast = useToast();
   const [progress, setProgress] = useState<{ at: number; of: number } | null>(null);
-  const upload = async (files: Iterable<File>) => {
+  /** Gives back what arrived. */
+  const upload = async (files: Iterable<File>): Promise<Picture[]> => {
     const list = [...files];
-    if (!list.length) return;
+    const arrived: Picture[] = [];
     for (const [i, file] of list.entries()) {
       setProgress({ at: i + 1, of: list.length });
       try {
         const form = new FormData();
-        form.set("file", await shrinkPhoto(file));
+        const pdf = documents && isPdf(file);
+        form.set("file", pdf ? file : await shrinkPhoto(file));
         form.set("folder", folder);
         if (svg) form.set("svg", "1");
-        const answer = (await ask(uploadPictureAction(form))) as Awaited<ReturnType<typeof uploadPictureAction>>;
-        if (answer.ok && answer.data) onDone(answer.data);
-        else toast(answer.message ?? "This picture could not be uploaded.", { tone: "bad" });
+        const answer = (await ask(pdf ? uploadDocumentAction(form) : uploadPictureAction(form))) as Awaited<ReturnType<typeof uploadPictureAction>>;
+        if (answer.ok && answer.data) {
+          arrived.push(answer.data);
+          onDone?.(answer.data);
+        } else toast(answer.message ?? `${file.name} could not be uploaded.`, { tone: "bad" });
       } catch (error) {
         toast(error instanceof PhotoError ? error.message : `${file.name} could not be uploaded.`, { tone: "bad" });
       }
     }
     setProgress(null);
+    return arrived;
   };
   return { busy: progress !== null, progress, upload };
 }
@@ -70,7 +77,7 @@ export function useDrop(onFiles: (files: File[]) => void, disabled?: boolean) {
 }
 
 /** A hidden file input with a button that opens it. */
-export function UploadButton({ children, onFiles, many, svg, busy, className, variant }: { children: ReactNode; onFiles: (files: File[]) => void; many?: boolean; svg?: boolean; busy?: boolean; className?: string; variant?: "primary" | "secondary" | "quiet" }) {
+export function UploadButton({ children, onFiles, many, svg, documents, busy, className, variant }: { children: ReactNode; onFiles: (files: File[]) => void; many?: boolean; svg?: boolean; documents?: boolean; busy?: boolean; className?: string; variant?: "primary" | "secondary" | "quiet" }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -80,7 +87,7 @@ export function UploadButton({ children, onFiles, many, svg, busy, className, va
       <input
         ref={input}
         type="file"
-        accept={svg ? `${ACCEPT},image/svg+xml` : ACCEPT}
+        accept={[ACCEPT, svg && "image/svg+xml", documents && "application/pdf"].filter(Boolean).join(",")}
         multiple={many}
         className="hidden"
         tabIndex={-1}
