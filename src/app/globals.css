@@ -339,6 +339,11 @@
   }
 }
 
+/* Shows which parts of a picture are see-through. */
+@utility checks {
+  background: #fff conic-gradient(#ededed 25%, transparent 0 50%, #ededed 0 75%, transparent 0) 0 0 / 14px 14px;
+}
+
 /* The patchwork: fields come up one after another, once. */
 .plot {
   animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;

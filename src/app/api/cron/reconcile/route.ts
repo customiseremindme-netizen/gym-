@@ -3,6 +3,7 @@ import { getCronSecret } from "@/lib/env";
 import { getServiceDb } from "@/lib/db/client";
 import { releaseExpiredReservations } from "@/lib/commerce/checkout";
 import { sendDueCartReminders } from "@/lib/commerce/recovery";
+import { sendBackInStock } from "@/lib/notifications/back-in-stock";
 import { revalidateStorefront } from "@/lib/cache";
 import { safeEqual } from "@/lib/security/tokens";
 import { logError, logInfo } from "@/lib/monitoring";
@@ -18,7 +19,8 @@ export const maxDuration = 60;
  * `Authorization: Bearer <CRON_SECRET>` (see docs/SETUP_GUIDE.md).
  * - Asks the payment provider about unpaid orders whose time ran out, marks
  *   them paid if the payment went through after all, otherwise releases stock.
- * - Sends basket reminders to people who asked for one (Settings, Checkout).
+ * - Sends basket reminders to people who asked for one (Settings, Checkout), and
+ *   "it's back" emails for packs that came into stock again.
  * - Cleans up old rate-limit counters, expired sign-in sessions and review
  *   uploads that were never attached to a review.
  * - Refreshes courier tracking (Shiprocket) for shipments on the way.
@@ -36,7 +38,8 @@ export async function GET(request: Request) {
   // Courier tracking for shipments not yet delivered (Shiprocket).
   const tracked = isShiprocketConfigured() ? await syncOpenShiprocketShipments(30).catch((e) => (logError("cron.tracking", e), 0)) : 0;
   const reminders = await sendDueCartReminders(20).catch((e) => (logError("cron.reminders", e), 0));
+  const backInStock = await sendBackInStock(40);
   if (result.released > 0 || result.paid > 0) revalidateStorefront();
-  logInfo("cron.reconcile", "done", { ...result, tracked, reminders });
-  return NextResponse.json({ ok: true, ...result, tracked, reminders });
+  logInfo("cron.reconcile", "done", { ...result, tracked, reminders, backInStock });
+  return NextResponse.json({ ok: true, ...result, tracked, reminders, backInStock });
 }

@@ -484,7 +484,7 @@ function Aside({
         </CardBand>
       </Card>
       <Card title="Notes and tags">
-        <OrderNotes key={order.updated_at} orderId={order.id} note={order.staff_note ?? ""} tags={order.tags} knownTags={tags} readOnly={!canWrite} />
+        <OrderNotes orderId={order.id} note={order.staff_note ?? ""} tags={order.tags} knownTags={tags} readOnly={!canWrite} />
       </Card>
     </>
   );

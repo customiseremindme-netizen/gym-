@@ -120,8 +120,10 @@ export async function stockAlertAction(formData: FormData): Promise<FormAnswer> 
   if (!variant) return { ok: false, message: "We couldn't find that pack." };
   const { data: waiting } = await db.from("stock_alerts").select("id").eq("variant_id", variant.id).eq("email", parsed.data.email).is("notified_at", null).limit(1);
   if (waiting?.length) return done;
-  const { error } = await db.from("stock_alerts").insert({ variant_id: variant.id, email: parsed.data.email });
-  if (error && error.code !== "23505") {
+  let { error } = await db.from("stock_alerts").insert({ variant_id: variant.id, email: parsed.data.email });
+  // They got this email once before and ask again: the old request is opened again.
+  if (error?.code === "23505") ({ error } = await db.from("stock_alerts").update({ notified_at: null }).eq("variant_id", variant.id).eq("email", parsed.data.email));
+  if (error) {
     logError("stock_alert.insert", error);
     return { ok: false, message: "We couldn't save that. Please try again." };
   }

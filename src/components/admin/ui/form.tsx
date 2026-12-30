@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useToast } from "@/components/ui/toast";
+import { adopt } from "@/lib/admin/adopt";
 import { ask } from "@/lib/ask";
 import { Button } from "./button";
 import { Modal } from "./modal";
@@ -15,18 +16,24 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /**
  * State of an editing page. As soon as something changes, the save bar (<SaveBar form={form} />)
  * covers the top bar with "Unsaved changes", like in other shop systems.
+ *
+ * When the page loads fresh data (after saving, or because of another action), the form takes
+ * it over by itself and keeps what somebody is still typing.
  */
 export function useAdminForm<T extends object, R = unknown>({
   initial,
   save,
   onSaved,
   isNew,
+  together,
 }: {
   initial: T;
   save: (values: T) => Promise<SaveAnswer<R>>;
   onSaved?: (data: R | undefined, values: T) => void;
   /** A new thing can be saved even before anything was typed. */
   isNew?: boolean;
+  /** Fields that only make sense together: an unsaved change in one keeps all of them. */
+  together?: (keyof T & string)[][];
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -35,7 +42,36 @@ export function useAdminForm<T extends object, R = unknown>({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, start] = useTransition();
   const [done, setDone] = useState(false);
+  const [failures, setFailures] = useState(0);
   const dirty = !done && !same(values, saved);
+
+  const loaded = JSON.stringify(initial);
+  const [seen, setSeen] = useState(loaded);
+  if (loaded !== seen) {
+    setSeen(loaded);
+    setValues(adopt(saved, initial, values, together));
+    setSaved(initial);
+  }
+
+  // Nothing can be changed between "Save" and the moment the saved page is back.
+  useEffect(() => {
+    const main = saving ? document.querySelector("main") : null;
+    if (!main) return;
+    const focused = main.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+    main.inert = true;
+    return () => {
+      main.inert = false;
+      if (focused?.isConnected) focused.focus({ preventScroll: true });
+    };
+  }, [saving]);
+
+  // After a refused save, go to the first field that needs correcting.
+  useEffect(() => {
+    if (!failures || saving) return;
+    const first = document.querySelector<HTMLElement>("main [aria-invalid='true']");
+    first?.focus({ preventScroll: true });
+    first?.scrollIntoView({ block: "center" });
+  }, [failures, saving]);
 
   const set = useCallback((patch: Partial<T> | ((now: T) => Partial<T>)) => {
     setValues((now) => ({ ...now, ...(typeof patch === "function" ? patch(now) : patch) }));
@@ -55,16 +91,12 @@ export function useAdminForm<T extends object, R = unknown>({
       const answer = (await ask(save(values))) as SaveAnswer<R>;
       if (!answer.ok) {
         setErrors(answer.errors ?? {});
+        setFailures((n) => n + 1);
         toast(answer.message ?? "Could not save.", { tone: "bad" });
-        // After the errors are drawn, go to the first one.
-        setTimeout(() => {
-          const first = document.querySelector<HTMLElement>("main [aria-invalid='true']");
-          first?.focus({ preventScroll: true });
-          first?.scrollIntoView({ block: "center" });
-        });
         return;
       }
       setErrors({});
+      setFailures(0);
       setSaved(values);
       if (answer.message) toast(answer.message);
       if (onSaved) {
