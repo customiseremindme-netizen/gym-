@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { ChartCard, Delta, LineChart, Sparkline } from "../charts";
 
 /** Headline numbers that switch the chart below them. */
-export function Metrics({ metrics, period }: { metrics: Metric[]; period: string }) {
+export function Metrics({ metrics, period, open }: { metrics: Metric[]; period: string; /** The last day or hour isn't over yet. */ open?: boolean }) {
   const [key, setKey] = useState(metrics[0]!.key);
   const current = metrics.find((m) => m.key === key) ?? metrics[0]!;
   return (
@@ -46,7 +46,7 @@ export function Metrics({ metrics, period }: { metrics: Metric[]; period: string
           rows: current.points.map((p) => [p.label, p.value === null ? "" : showValue(current.unit, p.value), typeof p.before === "number" ? showValue(current.unit, p.before) : ""]),
         }}
       >
-        <LineChart points={current.points} unit={current.unit} label={current.label} names={[period, "Period before"]} />
+        <LineChart points={current.points} unit={current.unit} label={current.label} names={[period, "Period before"]} open={open} />
       </ChartCard>
     </div>
   );

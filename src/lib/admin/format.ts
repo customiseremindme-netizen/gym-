@@ -73,3 +73,10 @@ export const whenInText = (iso: string | null | undefined): string => whenText(i
 
 /** A plain day (YYYY-MM-DD) as "12 Dec 2026". */
 export const dayText = (day: string | null | undefined) => (day ? dayMonthYear.format(new Date(`${day.slice(0, 10)}T06:00:00+05:30`)) : "");
+
+/** The days of a report in words: "1 Dec to 30 Dec 2026", or "30 Dec 2026" for one day. */
+export function rangeText({ fromStr, toStr }: { fromStr: string; toStr: string }): string {
+  if (fromStr === toStr) return dayText(fromStr);
+  const sameYear = fromStr.slice(0, 4) === toStr.slice(0, 4);
+  return `${sameYear ? dayMonth.format(new Date(`${fromStr}T06:00:00+05:30`)) : dayText(fromStr)} to ${dayText(toStr)}`;
+}

@@ -236,8 +236,11 @@ function Tip({ at, count, children }: { at: number; count: number; children: Rea
   );
 }
 
-/** Change over time: this period as a line, the period before in grey. */
-export function LineChart({ points, unit, label, names = ["This period", "Period before"], height = 200 }: { points: Point[]; unit: Unit; label: string; names?: [string, string]; height?: number }) {
+/**
+ * Change over time: this period as a line, the period before in grey. With `open` the
+ * last moment isn't over yet: its stretch is dashed, so it doesn't look like a fall.
+ */
+export function LineChart({ points, unit, label, names = ["This period", "Period before"], height = 200, open }: { points: Point[]; unit: Unit; label: string; names?: [string, string]; height?: number; open?: boolean }) {
   const { at, bind } = useCursor(points.length);
   const speech = useId();
   const compare = points.some((p) => p.before !== undefined && p.before !== null);
@@ -245,15 +248,16 @@ export function LineChart({ points, unit, label, names = ["This period", "Period
   const top = steps[steps.length - 1]!;
   const x = (i: number) => (points.length > 1 ? (i / (points.length - 1)) * 100 : 50);
   const y = (v: number) => 100 - (v / top) * 100;
-  const line = (pick: (p: Point) => number | null | undefined) =>
+  const line = (pick: (p: Point) => number | null | undefined, from = 0, to = points.length - 1) =>
     points
       .map((p, i) => ({ i, v: pick(p) }))
-      .filter((p): p is { i: number; v: number } => typeof p.v === "number")
+      .filter((p): p is { i: number; v: number } => typeof p.v === "number" && p.i >= from && p.i <= to)
       .map((p) => `${x(p.i)},${y(p.v)}`)
       .join(" ");
   const now = at === null ? null : points[at]!;
   const marks = points.length <= 1 ? [0] : points.length < 6 ? points.map((_, i) => i) : [0, 1, 2, 3, 4].map((k) => Math.round((k * (points.length - 1)) / 4));
   const last = points.findLastIndex((p) => p.value !== null);
+  const dashed = open && last > 0;
 
   return (
     <div className="flex gap-2">
@@ -274,7 +278,8 @@ export function LineChart({ points, unit, label, names = ["This period", "Period
             ))}
             {!compare && last > 0 ? <polygon points={`0,100 ${line((p) => p.value)} ${x(last)},100`} fill={WASH} /> : null}
             {compare ? <polyline points={line((p) => p.before)} fill="none" stroke={GREY} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" /> : null}
-            <polyline points={line((p) => p.value)} fill="none" stroke={BLUE} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            <polyline points={line((p) => p.value, 0, dashed ? last - 1 : last)} fill="none" stroke={BLUE} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            {dashed ? <polyline points={line((p) => p.value, last - 1, last)} fill="none" stroke={BLUE} strokeWidth="2" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" /> : null}
             {at !== null ? <line x1={x(at)} x2={x(at)} y1="0" y2="100" stroke={BASE} strokeWidth="1" vectorEffect="non-scaling-stroke" /> : null}
           </svg>
           {now ? (
@@ -282,7 +287,10 @@ export function LineChart({ points, unit, label, names = ["This period", "Period
               {typeof now.before === "number" ? <Dot x={x(at!)} y={y(now.before)} color={GREY} /> : null}
               {now.value !== null ? <Dot x={x(at!)} y={y(now.value)} color={BLUE} /> : null}
               <Tip at={at!} count={points.length}>
-                <p className="mb-1 text-ad-sub">{long(now.label)}</p>
+                <p className="mb-1 text-ad-sub">
+                  {long(now.label)}
+                  {dashed && at === last ? ", so far" : ""}
+                </p>
                 {now.value !== null ? <TipRow color={BLUE} value={showValue(unit, now.value)} name={compare ? names[0] : label} /> : null}
                 {typeof now.before === "number" ? <TipRow color={GREY} value={showValue(unit, now.before)} name={names[1]} /> : null}
               </Tip>
@@ -344,7 +352,7 @@ export function BarList({ rows, unit, empty = "Nothing in this time", share }: {
               </span>
               <span className="shrink-0 font-medium tabular-nums">
                 {showValue(unit, r.value)}
-                {part ? <span className="ml-1.5 inline-block w-9 text-right font-normal text-ad-sub">{part}</span> : null}
+                {part ? <span className="ml-1.5 inline-block w-10 text-right font-normal text-ad-sub">{part}</span> : null}
               </span>
             </div>
             <div className="mt-1 h-2">
@@ -409,7 +417,7 @@ export function SplitBar({ parts, unit }: { parts: { label: string; value: numbe
               {p.hint ? <span className="ml-1.5 text-ad-sub">{p.hint}</span> : null}
             </span>
             <span className="font-medium tabular-nums">{showValue(unit, p.value)}</span>
-            <span className="w-9 text-right tabular-nums text-ad-sub">{share(p.value)}</span>
+            <span className="w-10 text-right tabular-nums text-ad-sub">{share(p.value)}</span>
           </li>
         ))}
       </ul>

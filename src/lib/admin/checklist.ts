@@ -1,9 +1,10 @@
 import "server-only";
 import { isShopAddress, visibleSender } from "@/lib/email/sender";
-import { getCronSecret, getEmailEnv, getPhonePeEnv, getRazorpayEnv } from "@/lib/env";
+import { getEmailEnv, getPhonePeEnv, getRazorpayEnv } from "@/lib/env";
 import { getAllSettings } from "@/lib/settings";
 import { PLACEHOLDER_NAME } from "@/lib/settings/schema";
 import { requireServiceDb } from "@/lib/db/client";
+import { hourlyJob } from "@/lib/jobs";
 
 export type ChecklistItem = {
   id: string;
@@ -20,12 +21,13 @@ export type ChecklistItem = {
 export async function getLaunchChecklist(): Promise<ChecklistItem[]> {
   const db = requireServiceDb();
   const settings = await getAllSettings();
-  const [own, demo, zones, policies, stock] = await Promise.all([
+  const [own, demo, zones, policies, stock, job] = await Promise.all([
     db.from("products").select("id", { count: "exact", head: true }).eq("status", "published").eq("is_demo", false),
     db.from("products").select("id", { count: "exact", head: true }).eq("is_demo", true),
     db.from("shipping_zones").select("id", { count: "exact", head: true }).eq("is_active", true),
     db.from("cms_pages").select("id", { count: "exact", head: true }).eq("kind", "policy").eq("state", "published").eq("requires_owner_review", true),
     db.from("products").select("id, gst_rate").eq("status", "published"),
+    hourlyJob(),
   ]);
   const ownCount = own.count ?? 0;
   const demoCount = demo.count ?? 0;
@@ -117,9 +119,9 @@ export async function getLaunchChecklist(): Promise<ChecklistItem[]> {
     },
     {
       id: "cron",
-      label: "Schedule the daily clean-up",
-      done: !!getCronSecret(),
-      detail: "Frees stock from unpaid orders and sends basket reminders. The setup guide shows the one-line job to add in Hostinger.",
+      label: "Switch on the hourly job",
+      done: job.working,
+      detail: "Once an hour it frees stock from unpaid orders, sends basket reminders and tells people when something is back. You add one line in Hostinger.",
       href: "/admin/settings/integrations",
       action: "See how",
       required: false,

@@ -185,7 +185,7 @@ export async function report_category_sales(ctx: DbContext, args: Record<string,
   const [from, to] = range(args);
   const rows = await all(
     pool,
-    `SELECT COALESCE(top.name, c.name, 'No category') AS label, SUM(oi.quantity) AS units, SUM(oi.line_total_paise - oi.discount_paise) AS revenue_paise
+    `SELECT COALESCE(top.name, c.name, IF(p.id IS NULL, 'Deleted products', 'No category')) AS label, SUM(oi.quantity) AS units, SUM(oi.line_total_paise - oi.discount_paise) AS revenue_paise
        FROM order_items oi
        JOIN orders o ON o.id = oi.order_id
        LEFT JOIN products p ON p.id = oi.product_id

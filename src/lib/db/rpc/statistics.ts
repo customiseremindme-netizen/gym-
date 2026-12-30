@@ -75,17 +75,17 @@ export async function report_visits(ctx: DbContext, args: Record<string, unknown
       [from, to],
     ),
     all(pool, "SELECT day, COUNT(*) AS sessions, SUM(ordered) AS ordered FROM visits WHERE day BETWEEN ? AND ? GROUP BY day", [from, to]),
-    all(pool, "SELECT source AS label, COUNT(*) AS sessions, SUM(ordered) AS ordered FROM visits WHERE day BETWEEN ? AND ? GROUP BY source ORDER BY sessions DESC LIMIT 12", [from, to]),
+    all(pool, "SELECT source AS label, COUNT(*) AS sessions, SUM(ordered) AS ordered FROM visits WHERE day BETWEEN ? AND ? GROUP BY source ORDER BY sessions DESC LIMIT 50", [from, to]),
     all(pool, "SELECT device AS label, COUNT(*) AS sessions, SUM(ordered) AS ordered FROM visits WHERE day BETWEEN ? AND ? GROUP BY device ORDER BY sessions DESC", [from, to]),
     all(
       pool,
-      "SELECT landing_path AS label, COUNT(*) AS sessions, SUM(ordered) AS ordered FROM visits WHERE day BETWEEN ? AND ? AND landing_path IS NOT NULL GROUP BY landing_path ORDER BY sessions DESC LIMIT 12",
+      "SELECT landing_path AS label, COUNT(*) AS sessions, SUM(ordered) AS ordered FROM visits WHERE day BETWEEN ? AND ? AND landing_path IS NOT NULL GROUP BY landing_path ORDER BY sessions DESC LIMIT 100",
       [from, to],
     ),
-    all(pool, "SELECT path AS label, SUM(views) AS views FROM page_views WHERE day BETWEEN ? AND ? GROUP BY path ORDER BY views DESC LIMIT 12", [from, to]),
+    all(pool, "SELECT path AS label, SUM(views) AS views FROM page_views WHERE day BETWEEN ? AND ? GROUP BY path ORDER BY views DESC LIMIT 100", [from, to]),
     all(
       pool,
-      "SELECT term AS label, SUM(searches) AS searches, MIN(results) AS results FROM search_terms WHERE day BETWEEN ? AND ? GROUP BY term ORDER BY searches DESC LIMIT 50",
+      "SELECT term AS label, SUM(searches) AS searches, MIN(results) AS results FROM search_terms WHERE day BETWEEN ? AND ? GROUP BY term ORDER BY searches DESC LIMIT 200",
       [from, to],
     ),
   ]);
@@ -131,7 +131,7 @@ export async function report_live(ctx: DbContext, _args: Record<string, unknown>
     ),
     all(
       pool,
-      `SELECT order_number, total_paise, payment_status, placed_at, JSON_UNQUOTE(JSON_EXTRACT(shipping_address, '$.city')) AS city
+      `SELECT id, order_number, total_paise, payment_status, placed_at, JSON_UNQUOTE(JSON_EXTRACT(shipping_address, '$.city')) AS city
          FROM orders WHERE status = 'placed' AND placed_at >= UTC_TIMESTAMP(3) - INTERVAL 1 DAY ORDER BY placed_at DESC LIMIT 8`,
     ),
     one(pool, "SELECT COUNT(DISTINCT c.id) AS n FROM carts c JOIN cart_items i ON i.cart_id = c.id WHERE c.status = 'active' AND c.updated_at >= UTC_TIMESTAMP(3) - INTERVAL 30 MINUTE"),
@@ -155,6 +155,7 @@ export async function report_live(ctx: DbContext, _args: Record<string, unknown>
     per_minute: Array.from({ length: 30 }, (_, i) => perMinute.get(29 - i) ?? 0),
     sources: sources.map((s) => ({ label: String(s.label), sessions: n(s.sessions) })),
     orders: orders.map((o) => ({
+      id: String(o.id),
       order_number: String(o.order_number),
       total_paise: n(o.total_paise),
       payment_status: String(o.payment_status),

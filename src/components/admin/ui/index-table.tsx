@@ -15,7 +15,7 @@ export type Column = {
   key: string;
   label: string;
   align?: "right" | "center";
-  /** Sort values for this column: first click, second click (e.g. "total-desc", "total-asc"). */
+  /** Sort values for this column: first click, second click ("total-desc", "total"; or "name", "name-za" for words). */
   sort?: [string, string];
   className?: string;
 };
@@ -90,6 +90,11 @@ export function IndexTable({ columns, rows, bulk = [], label }: { columns: Colum
     next.delete("page");
     return `${pathname}?${next}`;
   };
+  /** Which way a column is sorted now. Words go from A to Z on the first click, numbers from the largest down. */
+  const wayOf = (pair?: [string, string]) => {
+    const at = pair && sort ? pair.indexOf(sort) : -1;
+    return at < 0 ? undefined : (at === 0) === pair![1].endsWith("-za") ? "ascending" : "descending";
+  };
   const shown = bulk.slice(0, 2);
   const more = bulk.slice(2);
 
@@ -124,13 +129,13 @@ export function IndexTable({ columns, rows, bulk = [], label }: { columns: Colum
                 <th
                   key={c.key}
                   scope="col"
-                  aria-sort={c.sort && sort === c.sort[0] ? "descending" : c.sort && sort === c.sort[1] ? "ascending" : undefined}
+                  aria-sort={wayOf(c.sort)}
                   className={cn("whitespace-nowrap px-2 py-2 font-[550]", i === 0 && !bulk.length && "pl-4", i === columns.length - 1 && "pr-4", c.align === "right" && "text-right", c.align === "center" && "text-center", c.className)}
                 >
                   {c.sort ? (
-                    <Link href={sortHref(c.sort)} replace scroll={false} className="group inline-flex items-center gap-1 rounded hover:text-ad-text">
+                    <Link href={sortHref(c.sort)} replace scroll={false} className={cn("group inline-flex items-center gap-1 rounded hover:text-ad-text", c.align === "right" && "flex-row-reverse")}>
                       {c.label}
-                      {sort === c.sort[1] ? <ArrowUp aria-hidden className="size-3.5" /> : <ArrowDown aria-hidden className={cn("size-3.5", sort !== c.sort[0] && "opacity-0 group-hover:opacity-60")} />}
+                      {wayOf(c.sort) === "ascending" ? <ArrowUp aria-hidden className="size-3.5" /> : <ArrowDown aria-hidden className={cn("size-3.5", !wayOf(c.sort) && "opacity-0 group-hover:opacity-60")} />}
                     </Link>
                   ) : (
                     c.label

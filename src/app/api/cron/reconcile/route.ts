@@ -7,6 +7,7 @@ import { sendBackInStock } from "@/lib/notifications/back-in-stock";
 import { revalidateStorefront } from "@/lib/cache";
 import { safeEqual } from "@/lib/security/tokens";
 import { logError, logInfo } from "@/lib/monitoring";
+import { noteHourlyJob } from "@/lib/jobs";
 import { deleteOrphanReviewMedia } from "@/lib/reviews/media";
 import { isShiprocketConfigured } from "@/lib/shipping/shiprocket";
 import { syncOpenShiprocketShipments } from "@/lib/shipping/tracking-sync";
@@ -31,6 +32,7 @@ export async function GET(request: Request) {
   if (!secret || !safeEqual(header, `Bearer ${secret}`)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  await noteHourlyJob().catch((e) => logError("cron.note", e));
   const result = await releaseExpiredReservations(50);
   await getServiceDb()?.rpc("cleanup_rate_limits");
   // Review photos/videos uploaded but never attached to a review.

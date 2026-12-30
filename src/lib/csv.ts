@@ -1,11 +1,12 @@
 /**
  * CSV helpers. Cells that start with = + - @ are prefixed with ' so that
- * spreadsheet apps never execute them as formulas (CSV injection).
+ * spreadsheet apps never execute them as formulas (CSV injection). Plain
+ * negative numbers stay numbers.
  */
 function cell(value: unknown): string {
   if (value === null || value === undefined) return "";
   let s = value instanceof Date ? value.toISOString() : typeof value === "object" ? JSON.stringify(value) : String(value);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  if (/^[=+\-@\t\r]/.test(s) && !/^-\d+(\.\d+)?$/.test(s)) s = `'${s}`;
   if (/[",\n\r]/.test(s)) s = `"${s.replace(/"/g, '""')}"`;
   return s;
 }

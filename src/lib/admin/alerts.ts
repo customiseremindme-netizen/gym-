@@ -2,9 +2,11 @@ import "server-only";
 import type { Permission } from "@/lib/auth/permissions";
 import { getReadyPool } from "@/lib/db/install";
 import { all, one } from "@/lib/db/rpc/helpers";
+import { hourlyJob } from "@/lib/jobs";
 import { logError } from "@/lib/monitoring";
 import { hasEmail } from "@/lib/orders/contact";
 import { pluralize } from "@/lib/utils";
+import { whenInText } from "./format";
 
 export type AdminAlert = { id: string; text: string; hint: string; href: string; tone: "bad" | "wait" | "plain" };
 export type AdminAlerts = { orders: number; items: AdminAlert[] };
@@ -58,6 +60,10 @@ export async function getAdminAlerts(can: ReadonlySet<Permission>): Promise<Admi
       );
       add("sold-out", Number(row?.gone ?? 0), (n) => `${pluralize(n, "pack")} sold out`, "Customers can't order these now.", "/admin/products/inventory?view=out", "wait");
       add("low", Number(row?.low ?? 0), (n) => `${pluralize(n, "pack")} running low`, "At or below the number you set.", "/admin/products/inventory?view=low");
+    }
+    if (can.has("settings.write")) {
+      const job = await hourlyJob();
+      if (job.last && !job.working) items.push({ id: "job", text: "The hourly job has stopped", hint: `It last ran ${whenInText(job.last)}. Unpaid orders may be holding stock.`, href: "/admin/settings/integrations", tone: "bad" });
     }
   } catch (error) {
     logError("admin.alerts", error);
