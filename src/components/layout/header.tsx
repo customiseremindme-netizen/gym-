@@ -76,7 +76,7 @@ export function Header({ settings, categories, pincode, signedIn }: { settings: 
             <nav aria-label="Pages">
               <ul className="narrow flex gap-6">
                 {links.map((l) => (
-                  <li key={l.href}>
+                  <li key={l.href + l.label}>
                     <Link href={l.href} className="flex h-11 items-center whitespace-nowrap font-semibold text-ink hover:text-leaf hover:underline">
                       {l.label}
                     </Link>

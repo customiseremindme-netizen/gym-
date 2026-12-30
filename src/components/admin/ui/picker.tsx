@@ -16,6 +16,7 @@ const WORDS: Record<PickKind, { title: string; search: string; none: string; one
   variants: { title: "Choose products", search: "Search by product, brand, SKU or barcode", none: "No product matches.", one: "pack", many: "packs" },
   categories: { title: "Choose categories", search: "Search categories", none: "No category matches.", one: "category", many: "categories" },
   collections: { title: "Choose collections", search: "Search collections", none: "No collection matches.", one: "collection", many: "collections" },
+  links: { title: "Choose a page", search: "Search your shop", none: "No page matches.", one: "page", many: "pages" },
   customers: { title: "Choose a customer", search: "Search by name, email or phone", none: "No customer matches.", one: "customer", many: "customers" },
 };
 
@@ -211,7 +212,7 @@ export function PickField({
   className,
 }: {
   label: ReactNode;
-  kind: Exclude<PickKind, "customers">;
+  kind: Exclude<PickKind, "customers" | "links">;
   value: string[];
   onChange: (ids: string[]) => void;
   initial?: PickItem[];

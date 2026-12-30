@@ -1,6 +1,6 @@
 import Link from "next/link";
-import type { HomeSection, SectionContent } from "@/lib/cms/sections";
-import { bestVariant, getCatalog, getCatalogItems, getCategoryTree, getCollectionItems, getCollections, sortItems, type CatalogItem } from "@/lib/data/catalog";
+import { sectionInfo, type HomeSection, type SectionContent } from "@/lib/cms/sections";
+import { bestVariant, getCatalog, getCatalogItems, getCategoryTree, getCollectionItems, getCollections, pickCategories, sortItems, type CatalogItem } from "@/lib/data/catalog";
 import { getFaqs, listCmsPages } from "@/lib/data/content";
 import { getApprovedReviews } from "@/lib/data/reviews";
 import { isTone, type ToneName } from "@/lib/design/tones";
@@ -47,7 +47,7 @@ async function ProductRow({ content }: { content: SectionContent<"product_rail">
 
 async function CategoryShelves({ content }: { content: SectionContent<"category_shelves"> }) {
   const [tree, catalog, { product_page }] = await Promise.all([getCategoryTree(), getCatalog(), getPublicSettings()]);
-  const picked = content.category_ids.length ? content.category_ids.map((id) => tree.find((c) => c.id === id)).filter((c) => !!c) : tree.slice(0, 5);
+  const picked = content.category_ids.length ? pickCategories(tree, content.category_ids) : tree.filter((c) => c.showInMenu).slice(0, 5);
   const shelves: Shelf[] = picked
     .map((c) => ({ id: c.id, name: c.name, slug: c.slug, tone: c.tone, items: catalog.filter((p) => p.categoryIds.includes(c.id)).slice(0, content.limit).map(toCard) }))
     .filter((s) => s.items.length > 0);
@@ -105,6 +105,7 @@ async function PromoTiles({ content }: { content: SectionContent<"promo_tiles"> 
 }
 
 function HowWeCheck({ content }: { content: SectionContent<"how_we_check"> }) {
+  if (!content.heading && !content.text && !content.steps.length) return null;
   return (
     <div className="grid gap-8 lg:grid-cols-2 lg:gap-14">
       <div className={cn("box overflow-hidden", content.image_url ? "min-h-72 bg-wash" : "hidden")}>
@@ -169,6 +170,7 @@ async function RecipeRail({ content }: { content: SectionContent<"recipe_rail"> 
 }
 
 function StorySplit({ content }: { content: SectionContent<"story_split"> }) {
+  if (!content.heading && !content.body_md && !content.image_url) return null;
   return (
     <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-14">
       {content.image_url ? (
@@ -273,6 +275,7 @@ async function Newsletter({ content }: { content: SectionContent<"newsletter"> }
 }
 
 function RichText({ content }: { content: SectionContent<"rich_text"> }) {
+  if (!content.heading && !content.body_md) return null;
   return (
     <div className="max-w-prose">
       {content.heading ? <SectionHeading>{content.heading}</SectionHeading> : null}
@@ -313,11 +316,22 @@ async function Inside({ section }: { section: HomeSection }) {
 }
 
 /** One block of the home page. A block with nothing to show leaves no gap. */
-export function Section({ section }: { section: HomeSection }) {
-  if (section.type === "field_hero") return <Inside section={section} />;
+function Section({ section, preview }: { section: HomeSection; preview?: boolean }) {
+  const { label, empty } = sectionInfo(section.type);
   return (
-    <div data-section={section.key} className="wrap-site mt-16 empty:hidden lg:mt-22">
+    <div data-section={section.key} {...(preview && { "data-name": label, "data-note": empty })} className={cn(section.type !== "field_hero" && "wrap-site mt-16 empty:hidden lg:mt-22")}>
       <Inside section={section} />
     </div>
+  );
+}
+
+export function HomeSections({ sections, storeName, preview }: { sections: HomeSection[]; storeName: string; /** Names every section for the homepage editor. */ preview?: boolean }) {
+  return (
+    <>
+      {sections.some((s) => s.type === "field_hero") ? null : <h1 className="sr-only">{storeName}</h1>}
+      {sections.map((s) => (
+        <Section key={s.key} section={s} preview={preview} />
+      ))}
+    </>
   );
 }

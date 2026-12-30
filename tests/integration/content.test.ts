@@ -7,7 +7,7 @@ import { emptyDatabase, rows, url } from "./test-db";
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn, revalidateTag: () => undefined, revalidatePath: () => undefined }));
 
 const { getPublicDb, requireServiceDb } = await import("@/lib/db/client");
-const { save_page } = await import("@/lib/db/rpc/content");
+const { discard_section_drafts, publish_sections, save_page, save_sections } = await import("@/lib/db/rpc/content");
 
 const PAGE = { kind: "page", slug: "our-farmers", title: "Our farmers", excerpt: null, body_md: "First text", tags: [], data: {}, requires_owner_review: false, published_at: null };
 
@@ -66,5 +66,55 @@ describe.skipIf(!url)("pages", () => {
   it("is only for staff who may write content", async () => {
     await expect(save_page({ kind: "anon" } as never, { p_page: PAGE, p_show: "yes" }, pool)).rejects.toThrow();
     expect((await getPublicDb()!.from("cms_pages").insert({ ...PAGE, slug: "intruder" } as never)).error).toBeTruthy();
+  });
+});
+
+describe.skipIf(!url)("the homepage", () => {
+  let pool: Pool;
+  const staff = { kind: "service" } as never;
+  beforeAll(async () => {
+    pool = await emptyDatabase();
+    await installSchema(pool);
+  });
+  afterAll(() => pool?.end());
+
+  const headline = async (state: "draft" | "published") => (await rows<{ h: string }>(pool, "SELECT JSON_UNQUOTE(JSON_EXTRACT(content, '$.headline')) AS h FROM cms_sections WHERE page = 'home' AND state = ? ORDER BY sort_order", [state])).map((r) => r.h);
+  const save = (words: string[], base?: string) =>
+    save_sections(staff, { p_page: "home", p_base: base, p_sections: words.map((text, i) => ({ key: `hero-${i}`, type: "field_hero", is_visible: true, content: { headline: text } })) }, pool) as Promise<string>;
+
+  it("shows visitors nothing of a draft until it is published", async () => {
+    await save(["First"]);
+    await publish_sections(staff, { p_page: "home" }, pool);
+    await save(["Second", "Third"]);
+    expect(await headline("published")).toEqual(["First"]);
+    await publish_sections(staff, { p_page: "home" }, pool);
+    expect(await headline("published")).toEqual(["Second", "Third"]);
+    await save(["Fourth"]);
+    await discard_section_drafts(staff, { p_page: "home" }, pool);
+    expect(await headline("draft")).toEqual(["Second", "Third"]);
+  });
+
+  it("never lets two people overwrite each other without noticing", async () => {
+    const start = await save(["Start"]);
+    const mine = await save(["Mine"], start);
+    expect(mine).not.toBe(start);
+    // The other person still works from the older version.
+    await expect(save(["Theirs"], start)).rejects.toThrow("DRAFT_CHANGED");
+    await expect(publish_sections(staff, { p_page: "home", p_base: start }, pool)).rejects.toThrow("DRAFT_CHANGED");
+    expect(await headline("draft")).toEqual(["Mine"]);
+    // Two at the very same moment: one is kept, one is told.
+    const both = await Promise.allSettled([save(["A"], mine), save(["B"], mine)]);
+    expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    // Knowingly choosing the own version still works.
+    await save(["Theirs after all"]);
+    expect(await headline("draft")).toEqual(["Theirs after all"]);
+  });
+
+  it("is only for staff who may write content", async () => {
+    await expect(save_sections({ kind: "anon" } as never, { p_page: "home", p_sections: [] }, pool)).rejects.toThrow();
+    expect(await headline("draft")).toEqual(["Theirs after all"]);
+    // Visitors can read what is published, never the draft.
+    const { data } = await getPublicDb()!.from("cms_sections").select("state").eq("page", "home");
+    expect(new Set((data ?? []).map((r) => r.state))).toEqual(new Set(["published"]));
   });
 });

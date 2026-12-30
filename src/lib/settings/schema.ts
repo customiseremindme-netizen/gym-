@@ -9,7 +9,7 @@ import { emailSchema, linkSchema } from "@/lib/validation/common";
  */
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #14241B");
-const navLink = z.object({ label: z.string().trim().min(1).max(40), href: linkSchema });
+const navLink = z.object({ label: z.string().trim().min(1, "Write a name, or remove the line").max(40), href: linkSchema.min(1, "Choose where it leads") });
 const optionalUrl = z.union([z.literal(""), z.url("Paste the full address, starting with https://").max(300)]).default("");
 const templateName = z
   .string()
@@ -82,11 +82,11 @@ export const settingsSchemas = {
   }),
   announcement: z.object({
     enabled: z.boolean().default(true),
-    messages: z.array(z.object({ text: z.string().trim().min(1).max(120), href: linkSchema.default("") })).max(5).default([]),
+    messages: z.array(z.object({ text: z.string().trim().min(1, "Write a text, or remove the line").max(120), href: linkSchema.default("") })).max(5).default([]),
   }),
   navigation: z.object({
     header: z.array(navLink).max(8).default([]),
-    footer: z.array(z.object({ title: z.string().trim().min(1).max(40), links: z.array(navLink).max(10) })).max(4).default([]),
+    footer: z.array(z.object({ title: z.string().trim().min(1, "Give the column a title").max(40), links: z.array(navLink).max(10) })).max(4).default([]),
   }),
   footer: z.object({
     blurb: z.string().trim().max(300).default(""),
@@ -96,7 +96,7 @@ export const settingsSchemas = {
   product_page: z.object({
     show_unit_price: z.boolean().default(true),
     show_batch: z.boolean().default(true),
-    points: z.array(z.object({ icon: z.string().max(30), text: z.string().trim().min(1).max(80) })).max(4).default([]),
+    points: z.array(z.object({ icon: z.string().max(30), text: z.string().trim().min(1, "Write a text, or remove the line").max(80) })).max(4).default([]),
     delivery_returns_md: z.string().max(4000).default(""),
   }),
   launch: z.object({

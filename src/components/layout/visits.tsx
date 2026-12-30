@@ -71,9 +71,10 @@ export function OutsideStatistics({ ga4Id, metaPixelId }: { ga4Id: string; metaP
   );
   const path = usePathname();
   const [started, setStarted] = useState(false);
+  const inEditor = path.startsWith("/preview/");
 
   useEffect(() => {
-    if (!wanted || choice !== "yes" || started) return;
+    if (!wanted || choice !== "yes" || started || inEditor) return;
     if (ga4Id && !window.gtag) {
       window.dataLayer = window.dataLayer ?? [];
       window.gtag = function gtag() {
@@ -96,7 +97,7 @@ export function OutsideStatistics({ ga4Id, metaPixelId }: { ga4Id: string; metaP
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the outside scripts exist from here on
     setStarted(true);
-  }, [wanted, choice, started, ga4Id, metaPixelId]);
+  }, [wanted, choice, started, inEditor, ga4Id, metaPixelId]);
 
   useEffect(() => {
     if (!started) return;
@@ -104,7 +105,7 @@ export function OutsideStatistics({ ga4Id, metaPixelId }: { ga4Id: string; metaP
     window.fbq?.("track", "PageView");
   }, [started, path]);
 
-  if (!wanted || choice) return null;
+  if (!wanted || choice || inEditor) return null;
   return (
     <div role="region" aria-label="Statistics cookies" className="no-print box fixed inset-x-4 bottom-20 z-50 mx-auto max-w-xl animate-rise bg-white p-5 shadow-pop lg:bottom-6 lg:left-6 lg:mx-0">
       <p className="text-[0.95rem] text-body">May we use cookies from Google and Meta to count visits and see which adverts work? The shop works the same either way.</p>

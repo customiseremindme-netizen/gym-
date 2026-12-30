@@ -76,6 +76,12 @@ export const getCategories = cache(async (): Promise<Category[]> => {
 
 export type CategoryNode = Category & { children: Category[] };
 
+/** Categories by id, wherever they are in the tree, in the order asked for. */
+export const pickCategories = (tree: CategoryNode[], ids: string[]): CategoryNode[] => {
+  const all = tree.flatMap((c) => [c, ...c.children]);
+  return ids.map((id) => all.find((c) => c.id === id)).filter((c): c is CategoryNode => !!c);
+};
+
 export const getCategoryTree = cache(async (): Promise<CategoryNode[]> => {
   const all = await getCategories();
   return all.filter((c) => !c.parentId).map((c) => ({ ...c, children: all.filter((x) => x.parentId === c.id) }));

@@ -8,10 +8,9 @@ import { publicPathFor } from "@/lib/admin/content-paths";
 import type { LoadedPage } from "@/lib/admin/content";
 import type { PickItem } from "@/lib/admin/pick-types";
 import { areaOf, KIND_WORDS, PAGE_AREAS, pastedLines, type Ingredient, type PageDraft } from "@/lib/cms/page-draft";
-import { fillTokens, STORE_TOKENS, type StoreToken } from "@/lib/cms/tokens";
+import { fillTokens, type StoreToken } from "@/lib/cms/tokens";
 import { ActionButton } from "../ui/action-button";
 import { adButton, Button } from "../ui/button";
-import { CopySign } from "../ui/copy";
 import { CheckField, ChoiceField, NumberField, SelectField, TagField, TextareaField, TextField } from "../ui/fields";
 import { Fold, RowList } from "../ui/fold";
 import { SaveBar, useAdminForm } from "../ui/form";
@@ -23,6 +22,7 @@ import { PictureField } from "../ui/pictures";
 import { SearchListing } from "../ui/search-listing";
 import { Thumb } from "../ui/thumb";
 import { PageBadge } from "./page-badge";
+import { StoreWords } from "./store-words";
 
 const NAMES = { page: "Add page", policy: "Add policy", recipe: "Add recipe", post: "Add journal post" };
 
@@ -224,20 +224,7 @@ export function PageEditor({
         </Card>
         {recipe ? <RecipeFields form={{ d, set, field, errors }} products={products} /> : null}
         {recipe ? null : (
-          <Fold title="Words that fill themselves in" summary="Your store name, email, address and return times">
-            <p className="text-ad-sub">Put these in your text. They always show what is in your settings, so you never have to correct a page when your phone number changes.</p>
-            <ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
-              {(Object.keys(STORE_TOKENS) as StoreToken[]).map((key) => (
-                <li key={key} className="flex min-w-0 items-center gap-1">
-                  <span className="min-w-0 flex-1">
-                    <code className="block truncate text-xs font-medium">{`{{${key}}}`}</code>
-                    <span className="block truncate text-ad-sub">{words[key]}</span>
-                  </span>
-                  <CopySign text={`{{${key}}}`} label={`Copy {{${key}}}`} />
-                </li>
-              ))}
-            </ul>
-          </Fold>
+          <StoreWords words={words} />
         )}
         <SearchListing
           site={site}

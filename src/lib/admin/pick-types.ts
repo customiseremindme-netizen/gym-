@@ -1,5 +1,5 @@
 /** What the admin's pickers can choose from. Shared by the server and the browser. */
-export const PICK_KINDS = ["products", "variants", "categories", "collections", "customers"] as const;
+export const PICK_KINDS = ["products", "variants", "categories", "collections", "customers", "links"] as const;
 export type PickKind = (typeof PICK_KINDS)[number];
 
 export type PickAddress = { full_name: string; phone: string; line1: string; line2: string; landmark: string; city: string; state: string; pincode: string };

@@ -90,8 +90,11 @@ export function useAdminForm<T extends object, R = unknown>({
     start(async () => {
       const answer = (await ask(save(values))) as SaveAnswer<R>;
       if (!answer.ok) {
-        setErrors(answer.errors ?? {});
-        setFailures((n) => n + 1);
+        // In one step with the end of "saving": by the time somebody sees what to correct, they can.
+        start(() => {
+          setErrors(answer.errors ?? {});
+          setFailures((n) => n + 1);
+        });
         toast(answer.message ?? "Could not save.", { tone: "bad" });
         return;
       }

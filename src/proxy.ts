@@ -51,13 +51,14 @@ export function proxy(request: NextRequest) {
     "media-src 'self' blob:",
     "font-src 'self' data:",
     "connect-src 'self' https://*.razorpay.com https://lumberjack.razorpay.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://connect.facebook.net",
-    "frame-src https://api.razorpay.com https://checkout.razorpay.com",
+    // The dashboard shows pages of this shop beside their settings (/preview/…).
+    "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self' https://api.razorpay.com",
-    "frame-ancestors 'none'",
+    `frame-ancestors ${request.nextUrl.pathname.startsWith("/preview/") ? "'self'" : "'none'"}`,
     // Local test runs use plain http://localhost.
     ...(process.env.NODE_ENV === "production" && !testRun ? ["upgrade-insecure-requests"] : []),
   ].join("; ");

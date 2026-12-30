@@ -50,7 +50,13 @@ async function querySections(preview: boolean): Promise<HomeSection[]> {
     );
 }
 
+/** The homepage as it is in the editor. Only staff who may edit content get any rows. */
+export const getDraftSections = () => querySections(true);
+
 const loadPublishedSections = storefrontCache("home-sections", () => querySections(false), [] as HomeSection[]);
+
+/** What visitors see, for staff too. */
+export const getPublishedSections = () => loadPublishedSections();
 
 export const getHomeSections = cache(async (): Promise<HomeSection[]> => {
   // Staff previewing drafts always get live data; visitors get the cached published version.
@@ -160,7 +166,5 @@ const loadRedirect = storefrontCache(
   null as string | null,
 );
 
-/** Where an old address should lead (set in Online store → Redirects), or null. */
-export async function findRedirect(path: string): Promise<string | null> {
-  return loadRedirect(path.replace(/\/+$/, "").toLowerCase() || "/");
-}
+/** Where an old address should lead (set in Online store, Redirects), or null. Takes the address as oldAddress() writes it. */
+export const findRedirect = (from: string): Promise<string | null> => loadRedirect(from);

@@ -57,6 +57,11 @@ const nextConfig: NextConfig = {
         headers: securityHeaders,
       },
       {
+        // Shown inside the dashboard (homepage editor); only signed-in staff can open it.
+        source: "/preview/:path*",
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
+      },
+      {
         source: "/api/:path*",
         headers: [
           { key: "Content-Security-Policy", value: "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" },

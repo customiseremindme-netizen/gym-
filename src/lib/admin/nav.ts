@@ -73,6 +73,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
     children: [
       { href: "/admin/store/editor", label: "Homepage editor" },
       { href: "/admin/store/navigation", label: "Menus" },
+      { href: "/admin/store/product-page", label: "Product page" },
       { href: "/admin/store/redirects", label: "Redirects" },
     ],
   },

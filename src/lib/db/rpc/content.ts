@@ -6,17 +6,43 @@ import { q } from "../ddl";
 import { raise, type DbContext } from "../rest/context";
 import { prepareUpdate } from "../rows";
 import { TABLES } from "../schema";
-import { actorId, all, decode, exec, insertRow, one, requirePerm, str, tx } from "./helpers";
+import { actorId, all, bool, decode, draftMarkOf, exec, insertRow, objects, one, requirePerm, str, tx } from "./helpers";
 import { movedTo } from "./products";
 
 /** Website content: publish / discard drafts of homepage sections and pages. */
 
 const SECTION_COLUMNS = "page, `key`, type, sort_order, is_visible, content";
 
+async function draftMark(conn: PoolConnection, page: string): Promise<string> {
+  const rows = await all(conn, "SELECT id FROM cms_sections WHERE page = ? AND state = 'draft' FOR UPDATE", [page]);
+  return draftMarkOf(rows.map((r) => String(r.id)));
+}
+
+/** Refuses to go on when somebody else changed the draft since `base` was read. */
+async function sameDraft(conn: PoolConnection, page: string, base: string | null) {
+  if (base && base !== (await draftMark(conn, page))) raise("DRAFT_CHANGED");
+}
+
+/** Keeps the whole draft of a page as it is in the editor. Visitors see it after publish_sections. */
+export async function save_sections(ctx: DbContext, args: Record<string, unknown>, pool: Pool) {
+  requirePerm(ctx, "content.write");
+  const page = String(args.p_page ?? "");
+  const sections = objects(args.p_sections);
+  return tx(pool, async (conn) => {
+    await sameDraft(conn, page, str(args.p_base));
+    await exec(conn, "DELETE FROM cms_sections WHERE page = ? AND state = 'draft'", [page]);
+    for (const [i, s] of sections.entries()) {
+      await insertRow(conn, "cms_sections", { page, key: str(s.key), type: str(s.type), state: "draft", sort_order: i, is_visible: bool(s.is_visible), content: s.content ?? {}, updated_by: actorId(ctx) });
+    }
+    return draftMark(conn, page);
+  });
+}
+
 export async function publish_sections(ctx: DbContext, args: Record<string, unknown>, pool: Pool) {
   requirePerm(ctx, "content.write");
   const page = String(args.p_page ?? "");
   await tx(pool, async (conn) => {
+    await sameDraft(conn, page, str(args.p_base));
     await exec(conn, "DELETE FROM cms_sections WHERE page = ? AND state = 'published'", [page]);
     await exec(
       conn,

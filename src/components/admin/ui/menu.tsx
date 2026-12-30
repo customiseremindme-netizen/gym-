@@ -33,7 +33,7 @@ export type MenuItem = {
 const row = "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-black/5 focus-visible:bg-black/5 disabled:text-[#999] md:py-1.5";
 
 /** A button that opens a list of things to do. */
-export function Menu({ label, items, align, look, iconOnly }: { label: string; items: MenuItem[]; align?: "start" | "end"; look?: ButtonLook; iconOnly?: boolean }) {
+export function Menu({ label, items, align, look, iconOnly, className }: { label: string; items: MenuItem[]; align?: "start" | "end"; look?: ButtonLook; iconOnly?: boolean; className?: string }) {
   const router = useRouter();
   const { busy, run } = useAction();
   const [asking, setAsking] = useState<MenuItem | null>(null);
@@ -62,7 +62,7 @@ export function Menu({ label, items, align, look, iconOnly }: { label: string; i
       <Popover
         align={align}
         trigger={(props) => (
-          <button type="button" {...props} disabled={busy} aria-label={iconOnly ? label : undefined} title={iconOnly ? label : undefined} className={adButton({ ...look, size: iconOnly ? "icon" : look?.size })}>
+          <button type="button" {...props} disabled={busy} aria-label={iconOnly ? label : undefined} title={iconOnly ? label : undefined} className={adButton({ ...look, size: iconOnly ? "icon" : look?.size, className })}>
             {iconOnly ? (
               busy ? (
                 <Spinner />

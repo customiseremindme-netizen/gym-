@@ -2,8 +2,10 @@
 
 import { Check } from "lucide-react";
 import { useId } from "react";
+import { Icon } from "@/components/ui/icon";
 import { Pattern, Plot, toneVars } from "@/components/ui/plot";
 import { PATTERN_NAMES, PATTERNS, TONE_NAMES, TONES, type PatternName, type ToneName } from "@/lib/design/tones";
+import { ICON_LABELS, ICON_NAMES, type IconName } from "@/lib/cms/sections";
 import { cn } from "@/lib/utils";
 
 /** The shop's colours to choose from, as small fields. */
@@ -45,6 +47,26 @@ export function PatternField({ label, value, tone, onChange }: { label: string; 
               <Pattern tone={tone} name={pattern} scale={0.8} />
             </span>
             <span className="sr-only">{PATTERNS[pattern]}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export function IconField({ label, value, onChange }: { label: string; value: IconName; onChange: (icon: IconName) => void }) {
+  const name = useId();
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-1">
+        {label}: <span className="text-ad-sub">{ICON_LABELS[value]}</span>
+      </legend>
+      <div className="grid grid-cols-7 gap-1">
+        {ICON_NAMES.map((icon) => (
+          <label key={icon} title={ICON_LABELS[icon]} className="relative grid aspect-square cursor-pointer place-items-center rounded-md border border-ad-line text-[#4a4a4a] hover:bg-ad-hover has-checked:border-ad-text has-checked:bg-ad-text has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ad-link">
+            <input type="radio" name={name} value={icon} checked={value === icon} onChange={() => onChange(icon)} className="sr-only" />
+            <Icon name={icon} className="size-4.5" />
+            <span className="sr-only">{ICON_LABELS[icon]}</span>
           </label>
         ))}
       </div>

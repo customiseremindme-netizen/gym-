@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import type { Permission } from "@/lib/auth/permissions";
 import { q } from "../ddl";
@@ -168,3 +169,6 @@ export async function clearOrderCart(conn: Conn, orderId: string) {
     [order.cart_id],
   );
 }
+
+/** Stands for one exact state of the homepage draft: every save gives its sections new ids. */
+export const draftMarkOf = (ids: string[]) => createHash("sha256").update([...ids].sort().join()).digest("hex").slice(0, 16);

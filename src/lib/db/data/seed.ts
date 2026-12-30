@@ -203,7 +203,7 @@ function starterSettings(): Record<string, Row> {
       show_batch: true,
       points: [
         { icon: "wallet", text: "Cash on delivery in most areas" },
-        { icon: "rotate", text: "Tell us within 7 days if something's wrong" },
+        { icon: "rotate", text: "Tell us within {{returns_window}} if something's wrong" },
         { icon: "search-check", text: "Full ingredient list on this page" },
       ],
       delivery_returns_md: "Type your PIN code above to see the charge and the usual time. Fresh items go only where we can reach by the next day.\n\nSomething wrong with your order? Open it and choose **Return or report a problem**. See the [Returns policy](/policies/returns-policy).",

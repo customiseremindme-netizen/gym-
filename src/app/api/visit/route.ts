@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   const done = new NextResponse(null, { status: 204 });
   if (!isSameOrigin(request)) return done;
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success || /^\/(admin|login|setup|api)\b/.test(parsed.data.path)) return done;
+  if (!parsed.success || /^\/(admin|login|setup|api|preview)\b/.test(parsed.data.path)) return done;
   if (!(await checkRateLimit("visit", await getClientIp()))) return done;
   const path = parsed.data.path.split(/[?#]/)[0]!;
   // Order pages carry a private number: only the kind of page is counted.

@@ -133,7 +133,7 @@ export function IndexTable({ columns, rows, bulk = [], label }: { columns: Colum
                   className={cn("whitespace-nowrap px-2 py-2 font-[550]", i === 0 && !bulk.length && "pl-4", i === columns.length - 1 && "pr-4", c.align === "right" && "text-right", c.align === "center" && "text-center", c.className)}
                 >
                   {c.sort ? (
-                    <Link href={sortHref(c.sort)} replace scroll={false} className={cn("group inline-flex items-center gap-1 rounded hover:text-ad-text", c.align === "right" && "flex-row-reverse")}>
+                    <Link href={sortHref(c.sort)} replace scroll={false} className={cn("group inline-flex items-center gap-1 rounded align-middle hover:text-ad-text", c.align === "right" && "flex-row-reverse")}>
                       {c.label}
                       {wayOf(c.sort) === "ascending" ? <ArrowUp aria-hidden className="size-3.5" /> : <ArrowDown aria-hidden className={cn("size-3.5", !wayOf(c.sort) && "opacity-0 group-hover:opacity-60")} />}
                     </Link>

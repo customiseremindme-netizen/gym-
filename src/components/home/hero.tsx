@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { CategoryNode } from "@/lib/data/catalog";
+import { pickCategories, type CategoryNode } from "@/lib/data/catalog";
 import type { SectionContent } from "@/lib/cms/sections";
 import { cn } from "@/lib/utils";
 import { LinkButton } from "@/components/ui/button";
@@ -49,7 +49,7 @@ function Field({ category, index, wide, strip, className }: { category: Category
 }
 
 export function FieldHero({ content, categories }: { content: SectionContent<"field_hero">; categories: CategoryNode[] }) {
-  const picked = content.category_ids.length ? content.category_ids.map((id) => categories.find((c) => c.id === id)).filter((c): c is CategoryNode => !!c) : categories.filter((c) => c.showInMenu);
+  const picked = content.category_ids.length ? pickCategories(categories, content.category_ids) : categories.filter((c) => c.showInMenu);
   const main = picked.slice(0, 7);
   const strip = content.category_ids.length ? picked.slice(7) : picked.slice(7, 13);
   const few = main.length < 7;

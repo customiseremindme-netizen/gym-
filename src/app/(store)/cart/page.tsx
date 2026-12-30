@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getCartView } from "@/lib/commerce/cart";
 import { getCatalog } from "@/lib/data/catalog";
+import { fillStoreTokens } from "@/lib/cms/tokens";
 import { getPublicSettings } from "@/lib/settings";
 import { CartPage } from "@/components/cart/cart-page";
 import { ProductRail } from "@/components/product/product-rail";
@@ -22,5 +23,5 @@ async function suggestions() {
 
 export default async function BasketPage() {
   const [items, settings] = await Promise.all([suggestions(), getPublicSettings()]);
-  return <CartPage promises={settings.product_page.points.slice(0, 2).map((p) => p.text)} suggestions={items.length ? <ProductRail heading="Did you forget anything?" items={items} /> : null} />;
+  return <CartPage promises={settings.product_page.points.slice(0, 2).map((p) => fillStoreTokens(p.text, settings))} suggestions={items.length ? <ProductRail heading="Did you forget anything?" items={items} /> : null} />;
 }
