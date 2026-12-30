@@ -340,6 +340,25 @@
 }
 
 /* Shows which parts of a picture are see-through. */
+/* A cell of the bulk editor: the input fills it, without a frame of its own. */
+@utility ad-cell {
+  display: block;
+  height: 2.75rem;
+  font-size: 1rem;
+  @variant md {
+    height: 2.25rem;
+    font-size: 0.8125rem;
+  }
+  border: 0;
+  background-color: transparent;
+  color: inherit;
+  &:focus {
+    outline: 2px solid var(--color-ad-focus, #005bd3);
+    outline-offset: -2px;
+    background-color: #fff;
+  }
+}
+
 @utility checks {
   background: #fff conic-gradient(#ededed 25%, transparent 0 50%, #ededed 0 75%, transparent 0) 0 0 / 14px 14px;
 }

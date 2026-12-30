@@ -37,10 +37,13 @@ export const REASONS: Record<StockWay, { value: string; label: string }[]> = {
   ],
 };
 
-/** The new stock after a change, or null while the number isn't usable. */
-export function stockAfter(way: StockWay, now: number, amount: number | null): number | null {
+/**
+ * The packs that can be sold after a change, or null while the number isn't usable. "set" is
+ * what was counted on the shelf: packs in orders that aren't sent yet are taken off.
+ */
+export function stockAfter(way: StockWay, now: number, amount: number | null, inOrders = 0): number | null {
   if (amount === null || !Number.isInteger(amount) || amount < 0 || amount > 1_000_000) return null;
-  return way === "set" ? amount : way === "add" ? now + amount : now - amount;
+  return way === "set" ? amount - inOrders : way === "add" ? now + amount : now - amount;
 }
 
 export const stockChangeSchema = z

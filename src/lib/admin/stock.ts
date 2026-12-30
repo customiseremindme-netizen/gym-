@@ -1,7 +1,7 @@
 import "server-only";
 import type { RowDataPacket } from "mysql2/promise";
 import { getReadyPool } from "@/lib/db/install";
-import { all, decode, one, todayIst } from "@/lib/db/rpc/helpers";
+import { all, decode, GOODS_STILL_HERE, one, todayIst } from "@/lib/db/rpc/helpers";
 import type { Tables } from "@/lib/db/database.types";
 import { fromSqlDateTime } from "@/lib/db/values";
 import type { BatchDraft } from "@/lib/products/stock";
@@ -11,9 +11,7 @@ import { like, oneOf, pageOf, param, type SearchParams } from "./params";
 
 const IMAGE = "COALESCE((SELECT url FROM product_images i WHERE i.variant_id = v.id ORDER BY i.sort_order LIMIT 1), (SELECT url FROM product_images i WHERE i.product_id = p.id ORDER BY i.sort_order, i.created_at LIMIT 1))";
 
-/** Orders whose goods are still here: paid or not, but not sent, cancelled or paid back. */
-const OPEN = "o.status IN ('pending_payment','placed') AND o.fulfillment_status IN ('unfulfilled','processing','packed','partially_shipped') AND o.payment_status <> 'refunded'";
-const HELD = `(SELECT oi.variant_id, SUM(oi.quantity - oi.shipped_quantity) AS n FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE ${OPEN} AND oi.variant_id IS NOT NULL GROUP BY oi.variant_id)`;
+const HELD = `(SELECT oi.variant_id, SUM(oi.quantity - oi.shipped_quantity) AS n FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE ${GOODS_STILL_HERE} AND oi.variant_id IS NOT NULL GROUP BY oi.variant_id)`;
 const WAITING = "(SELECT COUNT(*) FROM stock_alerts a WHERE a.variant_id = v.id AND a.notified_at IS NULL)";
 
 const LOW = "v.track_stock = 1 AND v.stock > 0 AND v.stock <= v.low_stock_threshold AND p.status = 'published'";
@@ -218,7 +216,7 @@ export async function loadPack(id: string, params: SearchParams) {
   const row = await one(
     pool,
     `SELECT v.id, v.title AS pack, v.sku, v.barcode, v.stock, v.track_stock, v.allow_backorder, v.low_stock_threshold, v.is_active, v.cost_paise, v.price_paise, p.id AS product_id, p.title AS product, p.slug, p.status, ${IMAGE} AS image, ${WAITING} AS waiting,
-            (SELECT COALESCE(SUM(oi.quantity - oi.shipped_quantity), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.variant_id = v.id AND ${OPEN}) AS held
+            (SELECT COALESCE(SUM(oi.quantity - oi.shipped_quantity), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.variant_id = v.id AND ${GOODS_STILL_HERE}) AS held
        FROM product_variants v JOIN products p ON p.id = v.product_id WHERE v.id = ?`,
     [id],
   );
@@ -238,7 +236,7 @@ export async function loadPack(id: string, params: SearchParams) {
     all(
       pool,
       `SELECT o.id, o.order_number, o.status, SUM(oi.quantity - oi.shipped_quantity) AS n FROM order_items oi JOIN orders o ON o.id = oi.order_id
-        WHERE oi.variant_id = ? AND ${OPEN} GROUP BY o.id, o.order_number, o.status HAVING n > 0 ORDER BY MIN(o.created_at) LIMIT 30`,
+        WHERE oi.variant_id = ? AND ${GOODS_STILL_HERE} GROUP BY o.id, o.order_number, o.status HAVING n > 0 ORDER BY MIN(o.created_at) LIMIT 30`,
       [id],
     ),
     all(pool, "SELECT id, title FROM product_variants WHERE product_id = ? AND is_active = 1 ORDER BY sort_order", [String(row.product_id)]),

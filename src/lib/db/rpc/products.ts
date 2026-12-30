@@ -4,7 +4,7 @@ import { raise, type DbContext } from "../rest/context";
 import { prepareUpdate } from "../rows";
 import { TABLES } from "../schema";
 import { fromDb } from "../values";
-import { actorId, all, exec, insertRow, int, moveStock, objects, one, requirePerm, str, tx } from "./helpers";
+import { actorId, all, exec, heldByOrders, insertRow, int, moveStock, objects, one, requirePerm, str, tx } from "./helpers";
 
 /** Saving a product touches several tables: everything is saved, or nothing is. */
 
@@ -136,9 +136,12 @@ export async function save_product(ctx: DbContext, args: Record<string, unknown>
 
 /** Changes some columns of many products and packs at once (the spreadsheet-like editor). */
 export async function change_products(ctx: DbContext, args: Record<string, unknown>, pool: Pool) {
-  requirePerm(ctx, "products.write");
   const products = objects(args.p_products);
   const packs = objects(args.p_packs);
+  // Staff who only look after the stock may count it here, but change nothing else.
+  const counts = packs.filter((p) => int(p.stock_change) || int(p.counted) !== null);
+  if (products.length || packs.length > counts.length || counts.some((p) => Object.keys(only(p, PACK_FIELDS)).length)) requirePerm(ctx, "products.write");
+  if (counts.length) requirePerm(ctx, "inventory.write");
   return tx(pool, async (conn) => {
     const now = new Date().toISOString();
     for (const p of products) {
@@ -151,10 +154,14 @@ export async function change_products(ctx: DbContext, args: Record<string, unkno
     for (const p of packs) if (p.sku !== undefined) await exec(conn, "UPDATE product_variants SET sku = CONCAT('~', id) WHERE id = ?", [str(p.id) ?? ""]);
     const touched = new Set<string>();
     for (const p of packs) {
-      const was = await one(conn, "SELECT id, product_id FROM product_variants WHERE id = ? FOR UPDATE", [str(p.id) ?? ""]);
+      const was = await one(conn, "SELECT id, product_id, stock FROM product_variants WHERE id = ? FOR UPDATE", [str(p.id) ?? ""]);
       if (!was) raise("VARIANT_NOT_FOUND");
+      const counted = int(p.counted);
+      const delta = counted !== null ? counted - (await heldByOrders(conn, String(was.id))) - Number(was.stock) : (int(p.stock_change) ?? 0);
+      if (delta) await moveStock(conn, { id: was.id, stock: Number(was.stock) }, delta, { reason: "correction", note: null, actor: actorId(ctx) });
       if (p.sku !== undefined && (await one(conn, "SELECT 1 AS x FROM product_variants WHERE sku = ? AND id <> ?", [p.sku, was.id]))) raise(`SKU_TAKEN:${String(p.sku)}`);
-      await updateRow(conn, "product_variants", String(was.id), only(p, PACK_FIELDS));
+      const row = only(p, PACK_FIELDS);
+      if (Object.keys(row).length) await updateRow(conn, "product_variants", String(was.id), row);
       touched.add(String(was.product_id));
     }
     if (touched.size) await exec(conn, `UPDATE products SET updated_at = CURRENT_TIMESTAMP(3) WHERE id IN (${[...touched].map(() => "?").join(", ")})`, [...touched]);

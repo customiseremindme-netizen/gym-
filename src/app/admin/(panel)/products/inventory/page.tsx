@@ -95,7 +95,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             sorts={view === "batches" ? BATCH_SORTS : STOCK_SORTS}
             defaultSort={view === "batches" ? "new" : view === "low" || view === "out" ? "low" : "product"}
           />
-          {view === "batches" ? <Batches params={params} canWrite={canWrite} today={today} any={counts.batches > 0} /> : <Packs params={params} canWrite={canWrite} canEditProducts={access.permissions.has("products.write")} view={view} />}
+          {view === "batches" ? <Batches params={params} canWrite={canWrite} today={today} any={counts.batches > 0} /> : <Packs params={params} canWrite={canWrite} view={view} />}
         </Card>
       )}
     </Page>
@@ -108,10 +108,10 @@ const EMPTY: Record<string, [string, string]> = {
   waiting: ["Nobody is waiting", "When something is sold out, customers can leave their email. They show here until it's back."],
 };
 
-async function Packs({ params, canWrite, canEditProducts, view }: { params: SearchParams; canWrite: boolean; canEditProducts: boolean; view: string }) {
+async function Packs({ params, canWrite, view }: { params: SearchParams; canWrite: boolean; view: string }) {
   const { rows, total, page, size } = await loadStock(params);
   const [title, text] = param(params, "q") || param(params, "category") || param(params, "vendor") ? ["No packs found", "Try other words, or clear the filters."] : (EMPTY[view] ?? ["No packs found", "Try other words."]);
-  const bulk: Bulk[] = canEditProducts && canWrite ? [{ label: "Count stock", href: "/admin/products/bulk?show=stock&by=pack" }] : [];
+  const bulk: Bulk[] = canWrite ? [{ label: "Count the shelf", href: "/admin/products/bulk?count=1" }] : [];
   const back = rows.some((r) => r.waiting && (r.available > 0 || !r.tracked || r.backorder) && r.status === "published");
 
   return (
@@ -157,7 +157,7 @@ async function Packs({ params, canWrite, canEditProducts, view }: { params: Sear
               available: !r.tracked ? (
                 <span className="text-ad-sub">Always</span>
               ) : canWrite ? (
-                <StockNumber pack={{ id: r.id, name: nameOf(r), available: r.available }} tone={toneOf(r)} />
+                <StockNumber pack={{ id: r.id, name: nameOf(r), available: r.available, inOrders: r.inOrders }} tone={toneOf(r)} />
               ) : (
                 <span className={toneOf(r)}>{r.available}</span>
               ),

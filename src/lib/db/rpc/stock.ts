@@ -1,28 +1,34 @@
 import type { Pool } from "mysql2/promise";
 import { raise, type DbContext } from "../rest/context";
-import { actorId, all, bool, creditGiftCard, insertRow, int, left, moveStock, one, requirePerm, requireService, str, todayIst, tx } from "./helpers";
+import { actorId, all, bool, creditGiftCard, heldByOrders, insertRow, int, left, moveStock, one, requirePerm, requireService, str, todayIst, tx } from "./helpers";
 
 /** Stock, batches and gift cards. Every change leaves a history line. */
 
 const REASONS = ["initial", "restock", "adjustment", "correction", "damage", "return_restock"];
 
-/** Adds, takes away or sets the stock of one variant. Returns the new stock. */
+/**
+ * Adds, takes away or sets the stock of one variant (the packs that can be sold). Returns the new stock.
+ * p_counted is what somebody counted on the shelf: packs in orders that aren't sent yet are taken off,
+ * which can show that some are missing (a stock below zero).
+ */
 export async function adjust_stock(ctx: DbContext, args: Record<string, unknown>, pool: Pool) {
   requirePerm(ctx, "inventory.write");
   const reason = String(args.p_reason ?? "");
   if (!REASONS.includes(reason)) raise("INVALID_REASON");
   const variantId = String(args.p_variant_id ?? "");
-  const setTo = int(args.p_set_to);
+  const counted = int(args.p_counted);
+  if (counted !== null && counted < 0) raise("NEGATIVE_STOCK");
   return tx(pool, async (conn) => {
     const v = await one(conn, "SELECT id, stock FROM product_variants WHERE id = ? FOR UPDATE", [variantId]);
     if (!v) raise("VARIANT_NOT_FOUND");
+    const setTo = counted !== null ? counted - (await heldByOrders(conn, variantId)) : int(args.p_set_to);
     const delta = setTo !== null ? setTo - Number(v.stock) : (int(args.p_delta) ?? 0);
     if (delta === 0) {
       if (setTo !== null) return Number(v.stock);
       raise("ZERO_DELTA");
     }
     // Taking away can't go below zero; filling up a back-ordered (negative) stock is fine.
-    if (delta < 0 && Number(v.stock) + delta < 0) raise("NEGATIVE_STOCK");
+    if (counted === null && delta < 0 && Number(v.stock) + delta < 0) raise("NEGATIVE_STOCK");
     return moveStock(conn, { id: v.id, stock: Number(v.stock) }, delta, { reason, note: str(args.p_note), actor: actorId(ctx) });
   });
 }

@@ -48,7 +48,7 @@ export default async function PackPage({ params, searchParams }: { params: Promi
       actions={
         <>
           {can.has("products.write") ? <LinkButton href={`/admin/products/${pack.productId}`}>Open product</LinkButton> : null}
-          {canWrite && pack.tracked ? <StockButton pack={{ ...known, available: pack.available }} /> : null}
+          {canWrite && pack.tracked ? <StockButton pack={{ ...known, available: pack.available, inOrders: pack.inOrders }} /> : null}
         </>
       }
     >

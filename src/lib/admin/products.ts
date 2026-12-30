@@ -233,19 +233,23 @@ export type ProductChoices = Awaited<ReturnType<typeof productChoices>>;
 
 type Full = Tables<"products"> & { product_variants: Tables<"product_variants">[]; product_images: Tables<"product_images">[] };
 
-async function read(id: string): Promise<Full | null> {
+async function read(ids: string[]): Promise<Full[]> {
+  if (!ids.length) return [];
   const pool = await getReadyPool();
-  const row = await one(pool, "SELECT * FROM products WHERE id = ?", [id]);
-  if (!row) return null;
-  const [variants, images] = await Promise.all([
-    all(pool, "SELECT * FROM product_variants WHERE product_id = ? ORDER BY sort_order, created_at", [id]),
-    all(pool, "SELECT * FROM product_images WHERE product_id = ? ORDER BY sort_order, created_at", [id]),
+  const marks = ids.map(() => "?").join(", ");
+  const [rows, variants, images] = await Promise.all([
+    all(pool, `SELECT * FROM products WHERE id IN (${marks})`, ids),
+    all(pool, `SELECT * FROM product_variants WHERE product_id IN (${marks}) ORDER BY sort_order, created_at`, ids),
+    all(pool, `SELECT * FROM product_images WHERE product_id IN (${marks}) ORDER BY sort_order, created_at`, ids),
   ]);
-  return {
-    ...decode<Tables<"products">>("products", row)!,
-    product_variants: variants.map((v) => decode<Tables<"product_variants">>("product_variants", v)!),
-    product_images: images.map((i) => decode<Tables<"product_images">>("product_images", i)!),
-  };
+  const product_variants = Map.groupBy(variants.map((v) => decode<Tables<"product_variants">>("product_variants", v)!), (v) => v.product_id);
+  const product_images = Map.groupBy(images.map((i) => decode<Tables<"product_images">>("product_images", i)!), (i) => i.product_id);
+  const found = new Map(rows.map((r) => [String(r.id), decode<Tables<"products">>("products", r)!]));
+  // In the order that was asked for.
+  return ids.flatMap((id) => {
+    const p = found.get(id);
+    return p ? [{ ...p, product_variants: product_variants.get(id) ?? [], product_images: product_images.get(id) ?? [] }] : [];
+  });
 }
 
 /** Rebuilds the options from the packs: the values in the order they first appear. */
@@ -275,22 +279,8 @@ function optionsOf(names: string[], variants: Tables<"product_variants">[]): { o
 
 const listOf = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
 
-/** The saved product as the editor works with it. */
-export async function loadProductDraft(id: string) {
-  const p = await read(id);
-  if (!p) return null;
-  const pool = await getReadyPool();
-  const [collections, waiting, movement] = await Promise.all([
-    all(pool, "SELECT cp.collection_id AS id FROM collection_products cp JOIN collections c ON c.id = cp.collection_id WHERE cp.product_id = ? AND c.kind = 'manual'", [id]),
-    one(pool, "SELECT COUNT(*) AS n FROM stock_alerts a JOIN product_variants v ON v.id = a.variant_id WHERE v.product_id = ? AND a.notified_at IS NULL", [id]),
-    one(
-      pool,
-      `SELECT COALESCE(SUM(oi.quantity), 0) AS n, COUNT(DISTINCT o.id) AS orders FROM order_items oi JOIN product_variants v ON v.id = oi.variant_id JOIN orders o ON o.id = oi.order_id
-        WHERE v.product_id = ? AND o.status = 'placed' AND o.placed_at > UTC_TIMESTAMP(3) - INTERVAL 90 DAY`,
-      [id],
-    ),
-  ]);
-
+/** A saved product in the shape of the editor. */
+function draftOf(p: Full, collections: string[]): ProductDraft {
   const { options, picks } = optionsOf(p.option_names ?? [], p.product_variants);
   const packs: PackDraft[] = p.product_variants.map((v) => ({
     key: v.id,
@@ -312,7 +302,7 @@ export async function loadProductDraft(id: string) {
     active: v.is_active,
   }));
   const blank = blankProduct();
-  const draft: ProductDraft = {
+  return {
     title: p.title,
     slug: p.slug,
     status: p.status as ProductStatus,
@@ -322,7 +312,7 @@ export async function loadProductDraft(id: string) {
     vendor: p.vendor ?? "",
     product_type: p.product_type ?? "",
     tags: p.tags ?? [],
-    collections: collections.map((c) => String(c.id)),
+    collections,
     options: packs.length ? options : blank.options,
     packs: packs.length ? packs : blank.packs,
     pictures: p.product_images.map((i) => ({
@@ -361,8 +351,30 @@ export async function loadProductDraft(id: string) {
     seo_title: p.seo_title ?? "",
     seo_description: p.seo_description ?? "",
   };
+}
+
+/** Many saved products at once, without their collections. */
+export async function loadDrafts(ids: string[]): Promise<{ id: string; draft: ProductDraft }[]> {
+  return (await read(ids)).map((p) => ({ id: p.id, draft: draftOf(p, []) }));
+}
+
+/** The saved product as the editor works with it. */
+export async function loadProductDraft(id: string) {
+  const [p] = await read([id]);
+  if (!p) return null;
+  const pool = await getReadyPool();
+  const [collections, waiting, movement] = await Promise.all([
+    all(pool, "SELECT cp.collection_id AS id FROM collection_products cp JOIN collections c ON c.id = cp.collection_id WHERE cp.product_id = ? AND c.kind = 'manual'", [id]),
+    one(pool, "SELECT COUNT(*) AS n FROM stock_alerts a JOIN product_variants v ON v.id = a.variant_id WHERE v.product_id = ? AND a.notified_at IS NULL", [id]),
+    one(
+      pool,
+      `SELECT COALESCE(SUM(oi.quantity), 0) AS n, COUNT(DISTINCT o.id) AS orders FROM order_items oi JOIN product_variants v ON v.id = oi.variant_id JOIN orders o ON o.id = oi.order_id
+        WHERE v.product_id = ? AND o.status = 'placed' AND o.placed_at > UTC_TIMESTAMP(3) - INTERVAL 90 DAY`,
+      [id],
+    ),
+  ]);
   return {
-    draft,
+    draft: draftOf(p, collections.map((c) => String(c.id))),
     id: p.id,
     demo: p.is_demo,
     updatedAt: p.updated_at,

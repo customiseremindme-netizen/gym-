@@ -34,14 +34,14 @@ export async function changeStockAction(id: string, input: { way: StockWay; amou
       p_variant_id: pack,
       p_reason: v.reason,
       p_note: v.note || undefined,
-      ...(v.way === "set" ? { p_set_to: v.amount } : { p_delta: v.way === "add" ? v.amount : -v.amount }),
+      ...(v.way === "set" ? { p_counted: v.amount } : { p_delta: v.way === "add" ? v.amount : -v.amount }),
     });
     if (error?.message.startsWith("NEGATIVE_STOCK")) throw new z.ZodError([{ code: "custom", path: ["amount"], message: "There are fewer than that", input: v.amount }]);
     const stock = Number(check({ data, error }, "Could not change the stock.").data);
     await logAdminAction({ action: "stock.adjust", entityType: "variant", entityId: pack, summary: `Changed the stock of ${name} to ${stock} (${(MOVEMENTS[v.reason] ?? v.reason).toLowerCase()}${v.note ? `: ${v.note}` : ""})` });
     if (stock > 0) after(() => sendBackInStock());
     changed();
-    return { ok: true, message: `${stock} of ${name} can be sold now.`, data: { stock } };
+    return { ok: true, message: stock < 0 ? `${name}: ${pluralize(-stock, "pack")} missing for the orders you have.` : `${stock} of ${name} can be sold now.`, data: { stock } };
   });
 }
 

@@ -77,6 +77,15 @@ export const sqlMs = (v: unknown): number | null => (v ? Date.parse(`${String(v)
 /** Today's date in India, YYYY-MM-DD. */
 export const todayIst = (): string => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 
+/** Orders (as `o`) whose goods are still on the shelf: paid or not, but not sent, cancelled or paid back. */
+export const GOODS_STILL_HERE = "o.status IN ('pending_payment','placed') AND o.fulfillment_status IN ('unfulfilled','processing','packed','partially_shipped') AND o.payment_status <> 'refunded'";
+
+/** Packs of a variant that lie on the shelf but belong to an order already. */
+export async function heldByOrders(conn: Conn | Pool, variantId: string): Promise<number> {
+  const row = await one(conn, `SELECT COALESCE(SUM(oi.quantity - oi.shipped_quantity), 0) AS n FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.variant_id = ? AND ${GOODS_STILL_HERE}`, [variantId]);
+  return Math.max(0, Number(row?.n ?? 0));
+}
+
 /** Adds a line to an order's timeline. */
 export async function orderEvent(conn: Conn, orderId: string, type: string, message: string, visibility: "customer" | "internal", actor: string | null) {
   await insertRow(conn, "order_events", { order_id: orderId, type, message: message.slice(0, 1000), visibility, actor_id: actor });

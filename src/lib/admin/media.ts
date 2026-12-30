@@ -77,10 +77,10 @@ function looksLikeSafeSvg(text: string) {
 export async function processAndStoreImage(
   file: File,
   folder: string,
-  options: { allowSvg?: boolean; alt?: string; uploadedBy?: string | null } = {},
+  options: { allowSvg?: boolean; alt?: string; uploadedBy?: string | null; maxBytes?: number } = {},
 ): Promise<UploadedImage> {
   if (!(file instanceof File) || file.size === 0) throw new UserFacingError("Please choose an image file.");
-  if (file.size > MAX_BYTES) throw new UserFacingError("This image is too large. Please use an image under 4 MB.");
+  if (file.size > (options.maxBytes ?? MAX_BYTES)) throw new UserFacingError(`This image is too large. Please use an image under ${Math.floor((options.maxBytes ?? MAX_BYTES) / 1024 / 1024)} MB.`);
   const buffer = Buffer.from(await file.arrayBuffer());
   const safeFolder = folder.replace(/[^a-z0-9/-]/gi, "").slice(0, 40) || "uploads";
   const name = cleanName(file.name, "picture");

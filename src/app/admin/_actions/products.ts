@@ -4,64 +4,18 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 import { runAdminAction, UserFacingError, check, type ActionResult } from "@/lib/admin/action";
+import { fieldError, freeProductSlug, storeProduct } from "@/lib/admin/product-store";
 import { loadProductDraft } from "@/lib/admin/products";
 import { logAdminAction } from "@/lib/audit";
 import { revalidateStorefront } from "@/lib/cache";
-import type { Db } from "@/lib/db/client";
 import type { Json } from "@/lib/db/database.types";
-import { getReadyPool } from "@/lib/db/install";
-import { all } from "@/lib/db/rpc/helpers";
 import { rupeesToPaise } from "@/lib/money";
 import { sendBackInStock } from "@/lib/notifications/back-in-stock";
 import { GST_RATES, HSN, STATUS_LABELS, type ProductDraft, type ProductStatus } from "@/lib/products/draft";
-import { productSchema, SKU, toRows, type ReadyProduct } from "@/lib/products/schema";
+import { productSchema, SKU } from "@/lib/products/schema";
 import { pluralize } from "@/lib/utils";
-import { slugify } from "@/lib/validation/common";
 
 const idList = z.array(z.uuid()).min(1, "Choose at least one product").max(250);
-
-const fail = (path: string, message: string) => new z.ZodError([{ code: "custom", path: path.split("."), message, input: "" }]);
-
-/** SKUs that other products use, in capitals. */
-async function takenSkus(productId: string | null): Promise<Set<string>> {
-  const pool = await getReadyPool();
-  const rows = await all(pool, "SELECT UPPER(sku) AS sku FROM product_variants WHERE product_id <> ?", [productId ?? ""]);
-  return new Set(rows.map((r) => String(r.sku)));
-}
-
-/** A web address that no other product has: "wild-honey", "wild-honey-2" … */
-async function freeSlug(wanted: string): Promise<string> {
-  const base = (slugify(wanted) || "product").slice(0, 110);
-  const pool = await getReadyPool();
-  const rows = await all(pool, "SELECT slug FROM products WHERE slug = ? OR slug LIKE ?", [base, `${base}-%`]);
-  const taken = new Set(rows.map((r) => String(r.slug)));
-  let slug = base;
-  for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
-  return slug;
-}
-
-async function store(db: Db, id: string | null, ready: ReadyProduct) {
-  const rows = toRows(ready, await takenSkus(id));
-  const { data, error } = await db.rpc("save_product", {
-    p_id: id,
-    p_product: rows.product as unknown as Json,
-    p_packs: rows.packs as unknown as Json,
-    p_pictures: rows.pictures as unknown as Json,
-    p_collections: rows.collections,
-  });
-  if (error) {
-    const [code, detail] = error.message.split(":");
-    if (code === "SLUG_TAKEN") throw fail("slug", "Another product has this web address already");
-    if (code === "SKU_TAKEN") {
-      const i = rows.packs.findIndex((p) => p.sku.toUpperCase() === String(detail).toUpperCase());
-      throw fail(`packs.${Math.max(0, i)}.sku`, `Another product has the SKU ${detail}`);
-    }
-    if (code === "PRODUCT_NOT_FOUND") throw new UserFacingError("This product was deleted in the meantime.");
-    if (code === "VARIANT_NOT_FOUND") throw new UserFacingError("Somebody changed the packs in the meantime. Please open the page again.");
-    if (error.message.includes("inventory.write")) throw new UserFacingError("You may not change the stock. Leave the stock as it is, or ask the owner.");
-  }
-  return check({ data, error }, "Could not save the product.").data!;
-}
 
 const changed = (id?: string) => {
   revalidateStorefront();
@@ -72,9 +26,9 @@ const changed = (id?: string) => {
 export async function saveProductAction(id: string | null, draft: ProductDraft): Promise<ActionResult<{ id: string; slug: string }>> {
   return runAdminAction("products.write", async ({ db }) => {
     const wanted = id === null ? null : z.uuid().parse(id);
-    const slug = draft.slug.trim() || (await freeSlug(draft.title));
+    const slug = draft.slug.trim() || (await freeProductSlug(draft.title));
     const ready = productSchema.parse({ ...draft, slug });
-    const saved = await store(db, wanted, ready);
+    const saved = await storeProduct(db, wanted, ready);
     await logAdminAction({
       action: wanted ? "product.save" : "product.create",
       entityType: "product",
@@ -97,14 +51,14 @@ export async function duplicateProductAction(id: string, title: string, withPict
     const ready = productSchema.parse({
       ...source.draft,
       title: name,
-      slug: await freeSlug(name),
+      slug: await freeProductSlug(name),
       status: "draft",
       is_featured: false,
       seo_title: "",
       packs: source.draft.packs.map((p) => ({ ...p, id: null, sku: "", barcode: "", stock: 0, stockWas: 0 })),
       pictures: withPictures ? source.draft.pictures.map((p) => ({ ...p, id: null, pack: keep.get(p.pack) ?? "" })) : [],
     });
-    const saved = await store(db, null, ready);
+    const saved = await storeProduct(db, null, ready);
     await logAdminAction({ action: "product.duplicate", entityType: "product", entityId: saved.id, summary: `Copied ${source.draft.title} as ${name}` });
     changed();
     return { ok: true, message: "Copied. The copy is a draft: customers don't see it yet.", data: { id: saved.id } };
@@ -197,6 +151,8 @@ const productChange = z.object({
     .max(80)
     .transform((v) => v || null)
     .optional(),
+  tags: z.array(z.string().trim().min(1).max(40, "Use 40 characters or fewer for each tag")).max(50, "Use up to 50 tags").optional(),
+  is_featured: z.boolean().optional(),
   hsn_code: z
     .string()
     .trim()
@@ -221,15 +177,20 @@ const packChange = z.object({
     .max(64)
     .transform((v) => v || null)
     .optional(),
-  weight: z.number({ error: "Enter a number" }).int().min(0).max(100_000).nullable().optional(),
-  lowAt: z.number({ error: "Enter a number" }).int().min(0).max(100_000).nullable().optional(),
+  weight: z.number({ error: "Enter a number" }).int("Use a whole number").min(0, "This can't be below zero").max(100_000, "This number is too large").nullable().optional(),
+  lowAt: z.number({ error: "Enter a number" }).int("Use a whole number").min(0, "This can't be below zero").max(100_000).nullable().optional(),
+  /** The packs that can be sold, and what this number was when the page was opened: only the difference counts. */
+  stock: z.number({ error: "Enter a number" }).int("Use a whole number").min(-100_000).max(1_000_000, "This number is too large").optional(),
+  stockWas: z.number().int().optional(),
+  /** What was counted on the shelf. */
+  shelf: z.number({ error: "Enter a number" }).int("Use a whole number").min(0, "This can't be below zero").max(1_000_000, "This number is too large").optional(),
 });
 export type ProductChange = z.input<typeof productChange>;
 export type PackChange = z.input<typeof packChange>;
 
 /** Saves the spreadsheet-like editor. Error paths are "products.<id>.<field>" and "packs.<id>.<field>". */
 export async function saveManyProductsAction(changes: { products: ProductChange[]; packs: PackChange[] }): Promise<ActionResult> {
-  return runAdminAction("products.write", async ({ db }) => {
+  return runAdminAction(["products.write", "inventory.write"], async ({ db, access }) => {
     const issues: { path: string[]; message: string }[] = [];
     const products: z.output<typeof productChange>[] = [];
     for (const row of z.array(z.unknown()).max(250).parse(changes.products)) {
@@ -243,6 +204,10 @@ export async function saveManyProductsAction(changes: { products: ProductChange[
       if (parsed.success) packs.push(parsed.data);
       else for (const i of parsed.error.issues) issues.push({ path: ["packs", String((row as { id?: string }).id), ...i.path.map(String)], message: i.message });
     }
+
+    const counted = packs.filter((p) => p.shelf !== undefined || p.stock !== undefined);
+    if (counted.length && !access.permissions.has("inventory.write")) throw new UserFacingError("You may not change the stock. Leave the stock as it is, or ask the owner.");
+    if ((products.length || packs.some((p) => Object.keys(p).some((k) => !["id", "stock", "stockWas", "shelf"].includes(k)))) && !access.permissions.has("products.write")) throw new UserFacingError("You may only change the stock.");
 
     const { data } = packs.length ? check(await db.from("product_variants").select("id, sku, price_paise, mrp_paise").in("id", packs.map((p) => p.id))) : { data: [] };
     const now = new Map((data ?? []).map((v) => [v.id, v]));
@@ -262,8 +227,8 @@ export async function saveManyProductsAction(changes: { products: ProductChange[
       return [
         {
           id: p.id,
-          price_paise: price ?? 0,
-          mrp_paise: mrp ?? 0,
+          ...(p.price !== undefined || p.mrp !== undefined ? { price_paise: price ?? 0, mrp_paise: mrp ?? 0 } : {}),
+          ...(p.shelf !== undefined ? { counted: p.shelf } : p.stock !== undefined ? { stock_change: p.stock - (p.stockWas ?? p.stock) } : {}),
           ...(cost !== undefined ? { cost_paise: cost } : {}),
           ...(p.sku !== undefined && p.sku !== saved.sku ? { sku: p.sku } : {}),
           ...(p.barcode !== undefined ? { barcode: p.barcode } : {}),
@@ -279,10 +244,12 @@ export async function saveManyProductsAction(changes: { products: ProductChange[
     if (error?.message.startsWith("SKU_TAKEN")) {
       const sku = error.message.split(":")[1] ?? "";
       const row = rows.find((r) => r.sku === sku);
-      throw fail(`packs.${row?.id ?? ""}.sku`, `The SKU ${sku} is used already`);
+      throw fieldError(`packs.${row?.id ?? ""}.sku`, `The SKU ${sku} is used already`);
     }
     check({ error, data: null }, "Could not save these changes.");
-    await logAdminAction({ action: "product.bulk", entityType: "product", summary: `Changed ${pluralize(products.length, "product")} and ${pluralize(rows.length, "pack")} in the bulk editor` });
+    const what = [products.length ? pluralize(products.length, "product") : "", rows.length ? pluralize(rows.length, "pack") : ""].filter(Boolean).join(" and ");
+    await logAdminAction({ action: counted.length === packs.length && !products.length ? "stock.count" : "product.bulk", entityType: "product", summary: counted.length === packs.length && !products.length ? `Counted the stock of ${what}` : `Changed ${what} in the bulk editor` });
+    if (counted.length) after(() => sendBackInStock());
     changed();
     return { ok: true, message: "Saved." };
   });

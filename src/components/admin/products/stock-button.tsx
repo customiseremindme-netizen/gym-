@@ -10,7 +10,7 @@ import { Modal } from "@/components/admin/ui/modal";
 import { REASONS, stockAfter, type StockWay } from "@/lib/products/stock";
 import { cn } from "@/lib/utils";
 
-type Pack = { id: string; name: string; available: number };
+type Pack = { id: string; name: string; available: number; inOrders: number };
 
 /** The number of packs that can be sold, with a small window to change it. */
 export function StockNumber({ pack, tone }: { pack: Pack; tone?: string }) {
@@ -51,7 +51,7 @@ function StockWindow({ pack, onClose }: { pack: Pack; onClose: () => void }) {
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { busy, run } = useAction();
-  const next = stockAfter(way, pack.available, amount);
+  const next = stockAfter(way, pack.available, amount, pack.inOrders);
 
   const changeAmount = (value: number | null) => {
     setAmount(value);
@@ -76,7 +76,7 @@ function StockWindow({ pack, onClose }: { pack: Pack; onClose: () => void }) {
                 Now <b className="text-ad-text tabular-nums">{pack.available}</b>
               </>
             ) : next < 0 ? (
-              <span className="text-ad-bad-ink">There are only {pack.available}</span>
+              <span className="text-ad-bad-ink">{way === "set" ? `${-next} missing for your orders` : `There are only ${pack.available}`}</span>
             ) : (
               <>
                 {pack.available} becomes <b className="text-ad-text tabular-nums">{next}</b>
@@ -110,13 +110,18 @@ function StockWindow({ pack, onClose }: { pack: Pack; onClose: () => void }) {
           options={[
             { value: "add", label: "Add" },
             { value: "take", label: "Take away" },
-            { value: "set", label: "Set to" },
+            { value: "set", label: "Count the shelf" },
           ]}
         />
         <div className="grid items-start gap-3 sm:grid-cols-[7rem_1fr]">
-          <NumberField label={way === "set" ? "Packs on the shelf" : "Packs"} value={amount} onChange={changeAmount} error={errors.amount} min={0} autoFocus />
+          <NumberField label={way === "set" ? "On the shelf" : "Packs"} value={amount} onChange={changeAmount} error={errors.amount} min={0} autoFocus />
           <SelectField label="Reason" value={reason} onChange={setReason} options={REASONS[way]} error={errors.reason} />
         </div>
+        {way === "set" && pack.inOrders ? (
+          <p className="-mt-1 text-ad-sub">
+            Count everything on the shelf. {pack.inOrders} of them {pack.inOrders === 1 ? "is" : "are"} in orders you haven&apos;t sent yet, so {pack.inOrders === 1 ? "that one" : "those"} can&apos;t be sold again.
+          </p>
+        ) : null}
         <TextField label="Note" hint="Only for you and your staff." value={note} onChange={setNote} maxLength={300} error={errors.note} />
         <button type="submit" hidden />
       </form>
