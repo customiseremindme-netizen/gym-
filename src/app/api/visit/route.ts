@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { trackVisit } from "@/lib/analytics/visits";
+import { markCheckoutReached } from "@/lib/commerce/cart";
+import { logError } from "@/lib/monitoring";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getClientIp, isSameOrigin } from "@/lib/security/request";
 
@@ -23,6 +25,7 @@ export async function POST(request: Request) {
   const path = parsed.data.path.split(/[?#]/)[0]!;
   // Order pages carry a private number: only the kind of page is counted.
   const counted = path.replace(/^\/(orders|track|invoice|pay|account)\/.+/, "/$1");
+  if (path === "/checkout") await markCheckoutReached().catch((e) => logError("visit.checkout", e));
   await trackVisit(path.startsWith("/products/") ? "product" : path === "/checkout" ? "checkout" : "view", { ...parsed.data, path: counted });
   return done;
 }

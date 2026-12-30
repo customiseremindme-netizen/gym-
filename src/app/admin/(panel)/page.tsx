@@ -63,6 +63,7 @@ export default async function AdminHome() {
         {guide ? <SetupGuide items={steps} live={live} demoCount={Number(demo[0]?.n ?? 0)} canLaunch={seesSetup} /> : null}
         {overview ? <Metrics metrics={overview.metrics.slice(0, 4)} period="Last 30 days" /> : null}
         <Columns
+          asideFirst
           aside={
             <Card title="Waiting for you" flush={alerts.items.length > 0}>
               {alerts.items.length ? (

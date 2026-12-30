@@ -418,6 +418,13 @@ export async function addManyToCart(items: { variantId: string; quantity: number
   return { cart: cart ?? (await getCartView()), skipped };
 }
 
+/** Notes that this basket got as far as the checkout. Says nothing about who it belongs to. */
+export async function markCheckoutReached() {
+  const db = getServiceDb();
+  const cart = await resolveCart({ create: false });
+  if (db && cart) await db.from("carts").update({ stage: "checkout" }).eq("id", cart.id).eq("stage", "cart").eq("status", "active");
+}
+
 /** Remembers who is checking out, so staff can see unfinished checkouts. The reminder email needs the customer's consent. */
 export async function saveCartContact(contact: { email: string; name?: string | null; phone?: string | null; consent: boolean }) {
   const db = getServiceDb();

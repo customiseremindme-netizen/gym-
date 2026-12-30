@@ -25,8 +25,8 @@ export function IndexFilters({
 }: {
   tabs?: Tab[];
   param?: string;
-  /** Placeholder of the search box. */
-  search: string;
+  /** Placeholder of the search box. Without it, there are only tabs. */
+  search?: string;
   filters?: Filter[];
   sorts?: { value: string; label: string }[];
   defaultSort?: string;
@@ -62,6 +62,7 @@ export function IndexFilters({
 
   // "F" opens the search, as long as nobody is typing in a field.
   useEffect(() => {
+    if (!search) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== "f" || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest("input, textarea, select, dialog, [contenteditable]")) return;
       e.preventDefault();
@@ -70,7 +71,7 @@ export function IndexFilters({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [search]);
 
   const view = params.get(param) ?? "";
   const tabHref = (value: string) => {
@@ -100,7 +101,7 @@ export function IndexFilters({
             ))}
           </nav>
           {busy && !open ? <Spinner className="text-ad-sub" /> : null}
-          {!open ? (
+          {!open && search ? (
             <button type="button" onClick={show} className={adButton({ className: "gap-1 px-2" })} aria-label="Search and filter" title="Search and filter (F)">
               <Search aria-hidden />
               <ListFilter aria-hidden />

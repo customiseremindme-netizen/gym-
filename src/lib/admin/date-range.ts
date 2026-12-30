@@ -6,7 +6,7 @@ const IST_OFFSET_MIN = 330;
 const DAY_MS = 86_400_000;
 
 /** Midnight in India at the start of a day (YYYY-MM-DD). */
-function istMidnight(day: string): Date {
+export function istMidnight(day: string): Date {
   return new Date(Date.parse(`${day}T00:00:00Z`) - IST_OFFSET_MIN * 60 * 1000);
 }
 
@@ -42,7 +42,7 @@ export const RANGE_PRESETS = Object.entries(PRESETS).map(([key, p]) => ({ key, l
 export type DateRange = { from: Date; to: Date; fromStr: string; toStr: string; label: string; key: string };
 
 const make = (fromStr: string, toStr: string, label: string, key: string): DateRange => ({ from: istMidnight(fromStr), to: istMidnight(addDays(toStr, 1)), fromStr, toStr, label, key });
-const isDay = (s?: string): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+export const isDay = (s?: string): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 
 export const daysIn = (range: DateRange) => Math.round((range.to.getTime() - range.from.getTime()) / DAY_MS);
 

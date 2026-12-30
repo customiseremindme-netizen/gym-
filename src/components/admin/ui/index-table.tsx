@@ -7,8 +7,9 @@ import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { ConfirmModal, useAction, type Answer, type Confirm } from "./action-button";
 import { adButton, Button } from "./button";
-import { Tick } from "./fields";
+import { TextField, Tick } from "./fields";
 import { Menu } from "./menu";
+import { Modal } from "./modal";
 
 export type Column = {
   key: string;
@@ -30,9 +31,11 @@ export type Row = {
 };
 export type Bulk = {
   label: string;
-  /** Runs on the ticked rows … */
-  run?: (ids: string[]) => Promise<Answer>;
+  /** Runs on the ticked rows (with the typed text, if `input` is set) … */
+  run?: (ids: string[], text: string) => Promise<Answer>;
   confirm?: Confirm;
+  /** Asks for a short text first, for example a tag. */
+  input?: { title: string; label: string; button: string; hint?: string; options?: string[] };
   /** … or opens a page with them in the address (…?ids=a,b). */
   href?: string;
   newTab?: boolean;
@@ -49,6 +52,7 @@ export function IndexTable({ columns, rows, bulk = [], label }: { columns: Colum
   const params = useSearchParams();
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [asking, setAsking] = useState<Bulk | null>(null);
+  const [text, setText] = useState("");
   const { busy, run } = useAction();
 
   const chosen = rows.filter((r) => ticked.has(r.id)).map((r) => r.id);
@@ -62,7 +66,7 @@ export function IndexTable({ columns, rows, bulk = [], label }: { columns: Colum
     });
   const go = (b: Bulk) =>
     run(
-      () => b.run!(chosen),
+      () => b.run!(chosen, text),
       (answer) => {
         setAsking(null);
         if (answer.ok) setTicked(new Set());
@@ -73,8 +77,10 @@ export function IndexTable({ columns, rows, bulk = [], label }: { columns: Colum
       const to = `${b.href}${b.href.includes("?") ? "&" : "?"}ids=${chosen.join(",")}`;
       if (b.newTab) window.open(to, "_blank", "noopener");
       else router.push(to);
-    } else if (b.confirm) setAsking(b);
-    else go(b);
+    } else if (b.confirm || b.input) {
+      setText("");
+      setAsking(b);
+    } else go(b);
   };
   const sort = params.get("sort");
   const sortHref = (pair: [string, string]) => {
@@ -180,6 +186,28 @@ export function IndexTable({ columns, rows, bulk = [], label }: { columns: Colum
           </li>
         ))}
       </ul>
+      {asking?.input ? (
+        <Modal
+          open
+          onClose={() => setAsking(null)}
+          title={asking.input.title}
+          footer={
+            <>
+              <Button onClick={() => setAsking(null)}>Cancel</Button>
+              <Button variant="primary" busy={busy} disabled={!text.trim()} onClick={() => go(asking)}>
+                {asking.input.button}
+              </Button>
+            </>
+          }
+        >
+          <TextField label={asking.input.label} hint={asking.input.hint} value={text} onChange={setText} maxLength={40} autoFocus list="bulk-options" />
+          <datalist id="bulk-options">
+            {asking.input.options?.map((o) => (
+              <option key={o} value={o} />
+            ))}
+          </datalist>
+        </Modal>
+      ) : null}
       {asking?.confirm ? (
         <ConfirmModal confirm={{ ...asking.confirm, title: asking.confirm.title.replace("{n}", String(chosen.length)) }} open busy={busy} onClose={() => setAsking(null)} onYes={() => go(asking)} />
       ) : null}

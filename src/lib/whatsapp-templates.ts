@@ -138,3 +138,11 @@ export function contactWhatsAppTemplates(input: { name: string; subject?: string
     { id: "received", label: "Message received", text: `${hi} we have your message${about} and will get back to you soon.${sign}` },
   ];
 }
+
+/** The message that goes with a private link to pay for an order. */
+export function paymentLinkText(input: { name: string; number: string; totalPaise: number; url: string; storeName: string }): string {
+  return `Hi ${firstName(input.name)}, your order ${input.number} for ${formatINR(input.totalPaise)} is ready.\n\nYou can see it and pay here:\n${input.url}\n\n${input.storeName}`;
+}
+
+/** Opens WhatsApp with a message written for this Indian mobile number. */
+export const whatsAppHref = (phone: string, text: string) => `https://wa.me/91${phone.replace(/\D/g, "").slice(-10)}?text=${encodeURIComponent(text)}`;

@@ -47,13 +47,30 @@ export function Page({
   );
 }
 
-/** Main column with a narrower one beside it (below it on small screens). */
-export function Columns({ children, aside }: { children: ReactNode; aside: ReactNode }) {
+/** Main column with a narrower one beside it (below it on small screens, or above with `asideFirst`). */
+export function Columns({ children, aside, asideFirst }: { children: ReactNode; aside: ReactNode; asideFirst?: boolean }) {
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18.5rem]">
       <div className="grid min-w-0 gap-4">{children}</div>
-      <div className="grid min-w-0 gap-4">{aside}</div>
+      <div className={cn("grid min-w-0 gap-4", asideFirst && "max-lg:order-first")}>{aside}</div>
     </div>
+  );
+}
+
+/** A row of figures above a list, like "Orders today: 4". */
+export function Figures({ title, items }: { title?: string; items: { label: string; value: ReactNode; hint?: string }[] }) {
+  return (
+    <section aria-label={title} className="no-bar flex min-w-0 overflow-x-auto rounded-xl bg-white shadow-ad-card">
+      {title ? <h2 className="flex shrink-0 items-center border-r border-ad-line px-4 font-semibold">{title}</h2> : null}
+      <dl className="flex min-w-max flex-1">
+        {items.map((i) => (
+          <div key={i.label} className="min-w-28 flex-1 border-r border-ad-line px-4 py-2.5 last:border-0" title={i.hint}>
+            <dt className="whitespace-nowrap text-xs text-ad-sub">{i.label}</dt>
+            <dd className="text-sm font-semibold">{i.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 

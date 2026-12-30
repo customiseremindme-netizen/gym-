@@ -53,6 +53,18 @@ const FULFILMENT: Record<string, Look> = {
   shipped: { label: "Sent", tone: "info", progress: "full" },
   delivered: { label: "Delivered", tone: "plain", progress: "full" },
   returned: { label: "Returned", tone: "plain", progress: "full" },
+  cancelled: { label: "Cancelled", tone: "plain" },
+};
+
+const PARCEL: Record<string, Look> = {
+  pending: { label: "Waiting for collection", tone: "wait", progress: "none" },
+  packed: { label: "Packed", tone: "info", progress: "half" },
+  shipped: { label: "Sent", tone: "info", progress: "half" },
+  in_transit: { label: "On the way", tone: "info", progress: "half" },
+  out_for_delivery: { label: "Out for delivery", tone: "info", progress: "half" },
+  delivered: { label: "Delivered", tone: "good", progress: "full" },
+  returned: { label: "Coming back", tone: "warn", progress: "full" },
+  cancelled: { label: "Cancelled", tone: "plain" },
 };
 
 const PRODUCT: Record<string, Look> = {
@@ -73,7 +85,7 @@ const RETURN: Record<string, Look> = {
 const known = (map: Record<string, Look>, value: string): Look => map[value] ?? { label: value.replace(/_/g, " "), tone: "plain" };
 
 export function PaymentBadge({ status, orderStatus }: { status: string; orderStatus?: string }) {
-  const look = orderStatus === "expired" && status === "unpaid" ? PAYMENT.expired : known(PAYMENT, status);
+  const look = orderStatus === "expired" && status === "unpaid" ? PAYMENT.expired! : orderStatus === "cancelled" && ["unpaid", "cod_pending"].includes(status) ? { label: "Nothing to pay", tone: "plain" as const } : known(PAYMENT, status);
   return (
     <Badge tone={look.tone} progress={look.progress}>
       {look.label}
@@ -82,6 +94,14 @@ export function PaymentBadge({ status, orderStatus }: { status: string; orderSta
 }
 export function FulfilmentBadge({ status }: { status: string }) {
   const look = known(FULFILMENT, status);
+  return (
+    <Badge tone={look.tone} progress={look.progress}>
+      {look.label}
+    </Badge>
+  );
+}
+export function ParcelBadge({ status }: { status: string }) {
+  const look = known(PARCEL, status);
   return (
     <Badge tone={look.tone} progress={look.progress}>
       {look.label}
@@ -101,4 +121,5 @@ export function ReturnBadge({ status }: { status: string }) {
   );
 }
 export const PAYMENT_LABELS = Object.fromEntries(Object.entries(PAYMENT).map(([k, v]) => [k, v.label]));
+export const PARCEL_LABELS = Object.fromEntries(Object.entries(PARCEL).map(([k, v]) => [k, v.label]));
 export const FULFILMENT_LABELS = Object.fromEntries(Object.entries(FULFILMENT).map(([k, v]) => [k, v.label]));

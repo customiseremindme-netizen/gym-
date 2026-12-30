@@ -68,5 +68,8 @@ export function whenText(iso: string | null | undefined): string {
   return day.slice(0, 4) === dayKey.format(now).slice(0, 4) ? `${dayMonth.format(date)} at ${time}` : dayMonthYear.format(date);
 }
 
+/** The same inside a sentence: "sent today at 3:45 pm". */
+export const whenInText = (iso: string | null | undefined): string => whenText(iso).replace(/^(Today|Yesterday)/, (d) => d.toLowerCase());
+
 /** A plain day (YYYY-MM-DD) as "12 Dec 2026". */
 export const dayText = (day: string | null | undefined) => (day ? dayMonthYear.format(new Date(`${day.slice(0, 10)}T06:00:00+05:30`)) : "");

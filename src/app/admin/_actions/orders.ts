@@ -18,7 +18,9 @@ import { logError } from "@/lib/monitoring";
 import { sendGiftCard } from "@/lib/notifications/gift-cards";
 import { notifyOrder, trackingExtra, type OrderTemplate } from "@/lib/notifications/order-notifications";
 import { notifyReturnDecision } from "@/lib/notifications/returns";
+import { whyNoMail } from "@/lib/notifications/reach";
 import { emailForPhone, hasEmail } from "@/lib/orders/contact";
+import { refundRoomOf } from "@/lib/orders/refund-room";
 import { isPhonePeConfigured, PhonePeError, refundPhonePePayment } from "@/lib/payments/phonepe";
 import { createRazorpayRefund, isRazorpayConfigured, RazorpayError } from "@/lib/payments/razorpay";
 import { randomToken, sha256Hex } from "@/lib/security/tokens";
@@ -148,7 +150,7 @@ export async function cancelParcelAction(shipmentId: string): Promise<ActionResu
 const STEPS = { unfulfilled: "not started", processing: "being prepared", packed: "packed", shipped: "sent", delivered: "delivered", returned: "returned" } as const;
 
 /** Moves one or more orders to a step. Orders that can't take it (unpaid, cancelled) are left alone. */
-export async function setStepAction(orderIds: string[], step: keyof typeof STEPS, notify = false): Promise<ActionResult> {
+export async function setStepAction(step: keyof typeof STEPS, notify: boolean, orderIds: string[]): Promise<ActionResult> {
   return runAdminAction("orders.write", async ({ db }) => {
     const list = ids.parse(orderIds);
     const status = z.enum(Object.keys(STEPS) as [keyof typeof STEPS]).parse(step);
@@ -179,7 +181,7 @@ export async function setStepAction(orderIds: string[], step: keyof typeof STEPS
 
 /** Marks everything in the chosen orders as sent, without a tracking number. */
 export async function sendWholeOrdersAction(orderIds: string[]): Promise<ActionResult> {
-  return setStepAction(orderIds, "shipped", true);
+  return setStepAction("shipped", true, orderIds);
 }
 
 export async function bookShiprocketAction(orderId: string): Promise<ActionResult> {
@@ -340,14 +342,16 @@ export async function checkPaymentAction(orderId: string): Promise<ActionResult>
 /** A fresh private link where the customer can pay. Older links stop working. */
 export async function paymentLinkAction(orderId: string, email: boolean): Promise<ActionResult<{ url: string }>> {
   return runAdminAction("orders.write", async ({ db }) => {
-    const { data: order } = check(await db.from("orders").select("id, order_number, status, payment_method").eq("id", id.parse(orderId)).single());
+    const { data: order } = check(await db.from("orders").select("id, order_number, status, payment_method, email").eq("id", id.parse(orderId)).single());
     if (order!.status !== "pending_payment") throw new UserFacingError("This order isn't waiting for a payment.");
+    const noMail = email === true ? whyNoMail(order!.email) : null;
+    if (noMail) throw new UserFacingError(noMail);
     const token = randomToken(32);
     check(await requireServiceDb().from("orders").update({ access_token_hash: sha256Hex(token) }).eq("id", orderId));
     const url = `${await getRequestSiteUrl()}/orders/${encodeURIComponent(order!.order_number)}?token=${encodeURIComponent(token)}`;
     if (email === true) after(() => notifyOrder(orderId, "payment_link", { url }));
     done(orderId);
-    return { ok: true, message: email ? "Payment link sent by email." : null, data: { url } };
+    return { ok: true, message: email ? "The link is on its way by email." : null, data: { url } };
   });
 }
 
@@ -394,10 +398,7 @@ async function refundRoom(orderId: string) {
     db.from("refunds").select("provider, amount_paise, status").eq("order_id", orderId),
   ]);
   if (!order) throw new UserFacingError("We couldn't find that order.");
-  const back = (names: string[]) => (refunds ?? []).filter((r) => names.includes(r.provider) && r.status !== "failed").reduce((sum, r) => sum + r.amount_paise, 0);
-  const left = order.total_paise - order.refunded_paise;
-  const online = ["razorpay", "phonepe"].includes(order.payment_method) ? Math.max(0, Math.min(left, order.total_paise - order.gift_card_paise - back(["razorpay", "phonepe"]))) : 0;
-  return { order, left, online, giftCard: Math.max(0, Math.min(left, order.gift_card_paise - back(["gift_card"]))) };
+  return { order, ...refundRoomOf(order, refunds ?? []) };
 }
 
 export async function refundAction(input: { orderId: string; amount: string; way: RefundWay; reason: string; restock: boolean; returnId?: string; notify: boolean }): Promise<ActionResult<{ code: string } | undefined>> {
@@ -441,7 +442,7 @@ export async function refundAction(input: { orderId: string; amount: string; way
     const message = {
       provider: "Refund sent. The bank needs 5 to 7 working days to show it.",
       gift_card: "The money is back on the gift card.",
-      store_credit: hasEmail(room.order.email) ? "Store credit created and emailed to the customer." : "Store credit created. Give the customer this code.",
+      store_credit: !whyNoMail(room.order.email) ? "Store credit created and emailed to the customer." : "Store credit created. Give the customer this code.",
       manual: "Refund noted. Remember to send the money to the customer yourself.",
     }[way];
     return { ok: true, message, data: recorded.card ? { code: recorded.card.code } : undefined };
@@ -551,7 +552,7 @@ export async function saveOrderContactAction(input: { orderId: string; email: st
   });
 }
 
-export async function archiveOrdersAction(orderIds: string[], archived: boolean): Promise<ActionResult> {
+export async function archiveOrdersAction(archived: boolean, orderIds: string[]): Promise<ActionResult> {
   return runAdminAction("orders.write", async ({ db }) => {
     const list = ids.parse(orderIds);
     check(await db.from("orders").update({ archived_at: archived ? new Date().toISOString() : null }).in("id", list));
@@ -583,7 +584,8 @@ export async function resendEmailAction(orderId: string, template: (typeof MAILS
   return runAdminAction("orders.write", async ({ db }) => {
     const name: OrderTemplate = z.enum(MAILS).parse(template);
     const { data: order } = check(await db.from("orders").select("email, payment_status").eq("id", id.parse(orderId)).single());
-    if (!hasEmail(order!.email)) throw new UserFacingError("This customer has no email address.");
+    const noMail = whyNoMail(order!.email);
+    if (noMail) throw new UserFacingError(noMail);
     if (name === "invoice" && !["paid", "partially_refunded", "refunded", "cod_collected"].includes(order!.payment_status)) throw new UserFacingError("There is an invoice once the order is paid.");
     const { data: parcel } = await db.from("shipments").select("carrier, tracking_number, tracking_url").eq("order_id", orderId).neq("status", "cancelled").order("created_at", { ascending: false }).limit(1).maybeSingle();
     const extra = name === "order_shipped" && parcel ? trackingExtra({ carrier: parcel.carrier, trackingNumber: parcel.tracking_number, trackingUrl: parcel.tracking_url }) : undefined;
