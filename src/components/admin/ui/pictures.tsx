@@ -250,9 +250,9 @@ export function PictureField({
       </p>
       {value.url ? (
         <div {...drop} className={cn("overflow-hidden rounded-lg border border-ad-line", over && "border-ad-link bg-ad-info/40")}>
-          <div className={cn("checks grid place-items-center", wide ? "aspect-[2/1]" : "aspect-[4/3]")}>
+          <div className={cn("checks relative", wide ? "aspect-[5/2]" : "aspect-[4/3]")}>
             {/* eslint-disable-next-line @next/next/no-img-element -- our own photo route already makes the right size */}
-            <img src={photoUrl(value.url, 640)} alt={value.alt} className="size-full object-contain" />
+            <img src={photoUrl(value.url, 640)} alt={value.alt} className="absolute inset-0 size-full object-contain" />
           </div>
           <div className="flex gap-2 border-t border-ad-line bg-white p-2">
             <Button onClick={() => setOpen(true)} busy={busy} className="flex-1">

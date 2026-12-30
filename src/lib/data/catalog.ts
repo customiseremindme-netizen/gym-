@@ -4,7 +4,7 @@ import { draftMode } from "next/headers";
 import { getPublicDb, getServiceDb, getUserDb } from "@/lib/db/client";
 import { getStaffAccess } from "@/lib/auth/session";
 import { storefrontCache } from "@/lib/cache";
-import { matchesRules, parseRules, type CollectionRule } from "@/lib/commerce/collections";
+import { matchesRules, parseRules, type CollectionRule, type RuleSubject } from "@/lib/commerce/collections";
 import { isTone, type ToneName } from "@/lib/design/tones";
 import { discountPercent } from "@/lib/money";
 
@@ -320,19 +320,25 @@ export const getCatalog = cache(async (): Promise<CatalogItem[]> => {
         sold: signals.sold[r.id] ?? 0,
         collectionIds: [],
       };
-      const best = bestVariant(item);
-      const subject = {
-        ...item,
-        pricePaise: best.pricePaise,
-        discountPercent: discountPercent(best.mrpPaise, best.pricePaise),
-        inStock: item.variants.some((v) => v.available > 0),
-      };
+      const subject = ruleSubject(item);
       item.collectionIds = collections
         .filter((c) => (c.kind === "manual" ? c.productIds.includes(r.id) : matchesRules(subject, c.rules, c.matchMode)))
         .map((c) => c.id);
       return item;
     });
 });
+
+/** What the rules of a collection look at. */
+export function ruleSubject(item: CatalogItem): RuleSubject {
+  const best = bestVariant(item);
+  return { ...item, pricePaise: best.pricePaise, discountPercent: discountPercent(best.mrpPaise, best.pricePaise), inStock: item.variants.some((v) => v.available > 0) };
+}
+
+/** The products a set of rules finds, for the preview in the admin. */
+export async function getRuleMatches(rules: CollectionRule[], mode: "all" | "any", sort: string): Promise<CatalogItem[]> {
+  const found = (await getCatalog()).filter((item) => matchesRules(ruleSubject(item), rules, mode));
+  return sortItems(found, sort);
+}
 
 /** The pack shown first: the first one in stock, so a sold-out size doesn't hide one that can be bought. */
 export function bestVariant(item: Pick<CatalogItem, "variants">): CatalogVariant {
