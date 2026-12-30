@@ -5,7 +5,8 @@ import { cache } from "react";
 import { getSessionUser } from "@/lib/auth/session";
 import { fillStoreTokens } from "@/lib/cms/tokens";
 import { getDeliverTo } from "@/lib/commerce/deliver-to";
-import { getPreviewProductBySlug, getProductBySlug, getRelated } from "@/lib/data/catalog";
+import { offersFor } from "@/lib/commerce/offers";
+import { getCatalog, getPreviewProductBySlug, getProductBySlug, getRelated } from "@/lib/data/catalog";
 import { listCmsPages } from "@/lib/data/content";
 import { getProductReviews, reviewStats } from "@/lib/data/reviews";
 import { getServiceDb } from "@/lib/db/client";
@@ -14,6 +15,7 @@ import { applyRedirect } from "@/lib/redirects";
 import { JsonLd, productJsonLd } from "@/lib/seo/jsonld";
 import { getPublicSettings } from "@/lib/settings";
 import { getRequestSiteUrl } from "@/lib/site-url";
+import { ProductOffers } from "@/components/cart/offers";
 import { RecipeCard } from "@/components/content/recipe-card";
 import { toCard } from "@/components/product/card-item";
 import { DietaryMark, Facts } from "@/components/product/facts";
@@ -76,7 +78,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
     await applyRedirect(`/products/${slug}`);
     notFound();
   }
-  const [query, settings, reviews, related, deliverTo, user, site, recipes] = await Promise.all([
+  const [query, settings, reviews, related, deliverTo, user, site, recipes, catalog] = await Promise.all([
     searchParams,
     getPublicSettings(),
     getProductReviews(product.id),
@@ -85,6 +87,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
     getSessionUser(),
     getRequestSiteUrl(),
     listCmsPages("recipe"),
+    getCatalog(),
   ]);
   const viewer = settings.reviews.enabled ? await reviewer(product.id, settings.reviews.require_verified_purchase) : null;
   const stats = settings.reviews.enabled ? reviewStats(reviews) : null;
@@ -94,6 +97,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
   const crumbs = [...[...product.categories].reverse().map((c) => ({ name: c.name, href: `/categories/${c.slug}` })), { name: product.title, href: `/products/${product.slug}` }];
   const usedIn = recipes.filter((r) => parseRecipe(r.data).ingredients.some((i) => i.product_id === product.id)).slice(0, 4);
   const page = settings.product_page;
+  const offers = await offersFor({ productId: product.id, categoryIds: product.categories.map((c) => c.id), collectionIds: catalog.find((p) => p.id === product.id)?.collectionIds ?? [] });
 
   return (
     <>
@@ -137,6 +141,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
               </ul>
             </>
           }
+          offers={offers.length ? <ProductOffers offers={offers} /> : null}
           points={
             page.points.length || page.delivery_returns_md ? (
               <div>

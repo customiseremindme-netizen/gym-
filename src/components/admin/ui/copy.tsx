@@ -45,8 +45,8 @@ export function CopySign({ text, label, className }: { text: string; label: stri
 /** A link shown in full, with a button to copy it. */
 export function CopyLine({ text, label }: { text: string; label: string }) {
   return (
-    <div className="flex items-center gap-2">
-      <input readOnly aria-label={label} value={text} onFocus={(e) => e.target.select()} className="ad-control h-10 min-w-0 flex-1 rounded-lg border border-ad-line bg-ad-fill px-3 md:h-8" />
+    <div className="flex min-w-0 items-center gap-2">
+      <input readOnly aria-label={label} value={text} onFocus={(e) => e.target.select()} className="ad-control h-10 w-full min-w-0 flex-1 rounded-lg border border-ad-line bg-ad-fill px-3 md:h-8" />
       <CopyButton text={text} />
     </div>
   );

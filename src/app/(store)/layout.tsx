@@ -13,6 +13,7 @@ import { getPublicSettings } from "@/lib/settings";
 import { getWishlistIds } from "@/lib/wishlist";
 import { CartDrawer } from "@/components/cart/cart-drawer";
 import { CartProvider } from "@/components/cart/cart-context";
+import { OfferNote } from "@/components/cart/offers";
 import { Footer } from "@/components/layout/footer";
 import { Announcements, Header } from "@/components/layout/header";
 import { MenuProvider, TabBar } from "@/components/layout/menu";
@@ -92,6 +93,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
             </main>
             <Footer settings={settings} payments={[...new Set(methods.flatMap((m) => PAYMENT_NAMES[m]))]} />
             <CartDrawer />
+            <OfferNote />
             <TabBar />
             {whatsapp ? (
               <a

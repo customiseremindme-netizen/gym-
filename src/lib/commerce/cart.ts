@@ -8,6 +8,7 @@ import { categoryPath, getCatalog, getCategories, sellable, UNCOUNTED, type Cata
 import type { ToneName } from "@/lib/design/tones";
 import { loadActiveZones, quoteLines } from "./checkout";
 import { getDeliverTo } from "./deliver-to";
+import { offersInBasket, type BasketOffer } from "./offers";
 import { findShippingZone } from "./shipping";
 import type { AppliedDiscount, QuoteLine } from "./types";
 
@@ -62,6 +63,8 @@ export type CartView = {
   discounts: AppliedDiscount[];
   code: string | null;
   codeError: string | null;
+  /** Offers shown in the shop that this basket doesn't use yet. */
+  offers: BasketOffer[];
   /** How far the basket is from free delivery (null = no such offer for this area). */
   freeDelivery: { thresholdPaise: number; remainingPaise: number } | null;
   /** Goods after offers; delivery is worked out at checkout. */
@@ -78,6 +81,7 @@ export const EMPTY_CART: CartView = {
   discounts: [],
   code: null,
   codeError: null,
+  offers: [],
   freeDelivery: null,
   totalPaise: 0,
 };
@@ -327,6 +331,7 @@ export async function buildCartView(cart: CartRow | null): Promise<CartView> {
     discounts: quote.discounts,
     code: cart.discount_code,
     codeError: quote.codeError,
+    offers: await offersInBasket(lines, new Set(quote.discounts.map((d) => d.id))),
     freeDelivery: quote.freeShipping ? { thresholdPaise: 0, remainingPaise: 0 } : threshold === null ? null : { thresholdPaise: threshold, remainingPaise: Math.max(0, threshold - goods) },
     totalPaise: goods,
   };
@@ -395,9 +400,10 @@ export async function changeCartItem(input: { variantId: string; quantity: numbe
   return { cart: await buildCartView(cart), message };
 }
 
+/** Keeps a code with the basket. Also before there is anything in it, so an offer isn't lost while shopping. */
 export async function setCartCode(code: string | null): Promise<CartRow | null> {
   const db = getServiceDb();
-  const cart = await resolveCart({ create: false });
+  const cart = await resolveCart({ create: code !== null });
   if (!db || !cart) return cart;
   const { data } = await db.from("carts").update({ discount_code: code }).eq("id", cart.id).select(CART_COLUMNS).single();
   return data ?? cart;

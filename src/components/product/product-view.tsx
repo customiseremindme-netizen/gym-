@@ -29,6 +29,8 @@ type Props = {
   email: string | null;
   /** Name, rating and short text, written by the server. */
   intro: ReactNode;
+  /** Offers this product counts for. */
+  offers: ReactNode;
   /** Good reasons and small print under the button. */
   points: ReactNode;
 };
@@ -77,7 +79,7 @@ function BatchLabel({ pack }: { pack: ProductVariant }) {
   );
 }
 
-export function ProductView({ product, startSku, maxPerItem, showUnitPrice, showBatch, taxIncluded, pincode, email, intro, points }: Props) {
+export function ProductView({ product, startSku, maxPerItem, showUnitPrice, showBatch, taxIncluded, pincode, email, intro, offers, points }: Props) {
   const { quantityOf, change, setOpen } = useCart();
   const toast = useToast();
   const [sku, setSku] = useState(startSku);
@@ -235,6 +237,7 @@ export function ProductView({ product, startSku, maxPerItem, showUnitPrice, show
         </div>
 
         <div className="mt-5 space-y-6 border-t border-line pt-6">
+          {offers}
           <PinForm pincode={pincode} product={product.slug} compact />
           {showBatch ? <BatchLabel pack={pack} /> : null}
           {points}

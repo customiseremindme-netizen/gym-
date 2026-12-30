@@ -34,7 +34,8 @@ export function normalizeCode(code: string): string {
   return code.trim().toUpperCase().replace(/\s+/g, "");
 }
 
-function matches(d: DiscountRow, line: DiscountLine): boolean {
+/** Is this product one the discount is for? */
+export function fitsLine(d: Pick<DiscountRow, "applies_to" | "target_ids">, line: Pick<DiscountLine, "productId" | "categoryIds" | "collectionIds">): boolean {
   switch (d.applies_to) {
     case "products":
       return d.target_ids.includes(line.productId);
@@ -64,7 +65,7 @@ export function evaluateDiscount(d: DiscountRow, lines: DiscountLine[], ctx: Dis
     return { ok: false, reason: "This offer is for selected customers." };
   }
 
-  const eligible = lines.map((line) => matches(d, line));
+  const eligible = lines.map((line) => fitsLine(d, line));
   const totals = lines.map((line, i) => (eligible[i] ? line.unitPricePaise * line.quantity : 0));
   const subtotal = totals.reduce((a, b) => a + b, 0);
   const quantity = lines.reduce((sum, line, i) => sum + (eligible[i] ? line.quantity : 0), 0);

@@ -37,6 +37,7 @@ const EMPTY: CartView = {
   discounts: [],
   code: null,
   codeError: null,
+  offers: [],
   freeDelivery: null,
   totalPaise: 0,
 };
